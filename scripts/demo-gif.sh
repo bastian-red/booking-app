@@ -50,6 +50,14 @@ fi
 export DATABASE_URL="${DATABASE_URL:-postgresql://booking:booking@localhost:5434/booking?schema=public}"
 export REDIS_URL="${REDIS_URL:-redis://localhost:6381}"
 export AUTH_SECRET="${AUTH_SECRET:-demo-secret-at-least-32-characters-long}"
+# E2E_API_PORT / E2E_WEB_PORT move the recording off 4000/3000 when another
+# stack holds them. They win over .env, which is sourced above.
+if [[ -n "${E2E_API_PORT:-}" ]]; then
+  export API_PORT="$E2E_API_PORT" API_BASE_URL="http://localhost:${E2E_API_PORT}"
+fi
+if [[ -n "${E2E_WEB_PORT:-}" ]]; then
+  export WEB_PORT="$E2E_WEB_PORT" APP_BASE_URL="http://localhost:${E2E_WEB_PORT}"
+fi
 export API_PORT="${API_PORT:-4000}"
 export WEB_PORT="${WEB_PORT:-3000}"
 export API_BASE_URL="${API_BASE_URL:-http://localhost:${API_PORT}}"
