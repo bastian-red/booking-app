@@ -95,7 +95,7 @@ e2e             Playwright end-to-end tests
 
 ## Getting started
 
-Prerequisites: Node 20+, pnpm (via `corepack enable`), Docker.
+Prerequisites: Node 24+, pnpm (via `corepack enable`), Docker.
 
 ```bash
 # 1. Infrastructure (Postgres + Redis + Mailhog)
