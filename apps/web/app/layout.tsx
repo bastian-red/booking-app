@@ -1,7 +1,7 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Fraunces, Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 
 /**
  * Two faces, no monospace.
@@ -17,26 +17,36 @@ import { Fraunces, Inter } from 'next/font/google';
  * There is deliberately no mono face. Mono reads as "developer tool", and the
  * guest on the booking page is not one.
  *
- * Both are self-hosted by next/font at build time, so no runtime request leaves
- * for a font CDN.
+ * Without opsz the face renders at its body-copy optical size, which looks thin
+ * and wide at headline sizes, so the Fraunces file is the one that carries both
+ * the weight and the optical-size axes.
+ *
+ * The faces are self-hosted latin-subset woff2 files, committed in
+ * `app/fonts/<Face>/` beside their SIL Open Font License. `next/font/google`
+ * downloads them during `next build` instead, and CI failed on that fetch
+ * intermittently: a build that depends on a third party is not reproducible.
+ * `lib/identity.test.ts` and `web/scripts/identity-distinct.mjs` read the face
+ * names from the single-quoted `./fonts/<Face>/` paths below, so keep that shape.
  */
-const display = Fraunces({
-  subsets: ['latin'],
-  // No `weight`, on purpose. Passing one makes next/font emit static instances,
-  // and `axes` is rejected for those ("Axes can only be defined for variable
-  // fonts"). Omitting it ships the variable face, so the weight axis is
-  // continuous and `opsz` — Fraunces' optical size — comes along with it.
-  // Without opsz the face renders at its body-copy optical size, which looks
-  // thin and wide at headline sizes.
-  axes: ['opsz'],
+const display = localFont({
+  src: [
+    {
+      path: './fonts/Fraunces/fraunces-latin-opsz-normal.woff2',
+      weight: '100 900',
+      style: 'normal',
+    },
+  ],
+  display: 'swap',
   variable: '--font-display',
-  display: 'swap',
+  // A serif, so its metric-matched fallback is one too.
+  adjustFontFallback: 'Times New Roman',
 });
-const ui = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-ui',
+const ui = localFont({
+  src: [
+    { path: './fonts/Inter/inter-latin-wght-normal.woff2', weight: '100 900', style: 'normal' },
+  ],
   display: 'swap',
+  variable: '--font-ui',
 });
 
 export const metadata: Metadata = {
