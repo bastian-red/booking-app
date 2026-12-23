@@ -11,10 +11,11 @@ import { formatPrice, type PublicEventType } from '@/lib/types';
  * calendar gets the room and the host's details are reduced to one line above
  * it.
  */
-export default async function BookPage({ params }: { params: { eventTypeId: string } }) {
+export default async function BookPage({ params }: { params: Promise<{ eventTypeId: string }> }) {
+  const { eventTypeId } = await params;
   let eventType: PublicEventType;
   try {
-    eventType = await publicApiFetch<PublicEventType>(`/public/event-types/${params.eventTypeId}`);
+    eventType = await publicApiFetch<PublicEventType>(`/public/event-types/${eventTypeId}`);
   } catch (err) {
     const message = err instanceof ApiError ? err.message : 'Event not found';
     return (

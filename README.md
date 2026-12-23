@@ -67,7 +67,7 @@ flowchart LR
 
 | Layer         | Choice                                                        |
 | ------------- | ------------------------------------------------------------- |
-| Frontend      | Next.js 14 (App Router), Auth.js v5 (credentials, JWT)        |
+| Frontend      | Next.js 16 (App Router), React 19, Auth.js v5 (credentials, JWT)        |
 | Backend       | NestJS 10 (REST)                                              |
 | Worker        | BullMQ (reminders, pending-booking expiry, heartbeat)         |
 | Database      | PostgreSQL 16 + Prisma                                        |

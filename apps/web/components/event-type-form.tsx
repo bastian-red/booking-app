@@ -1,6 +1,8 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
+import { keepFields } from '../lib/submit-form';
 import type { EventType } from '../lib/types';
 import type { FormState } from '../app/dashboard/actions';
 
@@ -20,11 +22,11 @@ export function EventTypeForm({
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   initial?: EventType;
 }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
 
   return (
     <div className="card" style={{ maxWidth: 560 }}>
-      <form action={formAction}>
+      <form action={formAction} onSubmit={keepFields(formAction)}>
         <label htmlFor="title">Title</label>
         <input id="title" name="title" defaultValue={initial?.title} required />
 

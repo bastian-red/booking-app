@@ -14,12 +14,14 @@ export default async function BookingStatusPage({
   params,
   searchParams,
 }: {
-  params: { id: string };
-  searchParams: { paid?: string; cancelled?: string };
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ paid?: string; cancelled?: string }>;
 }) {
+  const { id } = await params;
+  const { cancelled } = await searchParams;
   let booking: Booking;
   try {
-    booking = await publicApiFetch<Booking>(`/public/bookings/${params.id}`);
+    booking = await publicApiFetch<Booking>(`/public/bookings/${id}`);
   } catch (err) {
     const message = err instanceof ApiError ? err.message : 'Booking not found';
     return (
@@ -63,7 +65,7 @@ export default async function BookingStatusPage({
           <header className="receipt-head">
             <span className={`badge ${status.badge}`}>{status.label}</span>
             <h1>{status.heading}</h1>
-            {booking.status === 'PENDING_PAYMENT' && searchParams.cancelled && (
+            {booking.status === 'PENDING_PAYMENT' && cancelled && (
               <p className="muted small" style={{ marginTop: 'var(--s-3)' }}>
                 Payment was cancelled. This slot is held briefly, then released.
               </p>

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState, useState } from 'react';
+import { useFormStatus } from 'react-dom';
+import { keepFields } from '../lib/submit-form';
 import { DAYS, minutesToHHMM, type Availability } from '../lib/types';
 import { saveAvailability, type FormState } from '../app/dashboard/actions';
 
@@ -33,7 +34,7 @@ function Submit() {
  * "edit text, blank" fourteen times in a row.
  */
 export function AvailabilityEditor({ initial }: { initial: Availability }) {
-  const [state, formAction] = useFormState<FormState, FormData>(saveAvailability, undefined);
+  const [state, formAction] = useActionState<FormState, FormData>(saveAvailability, undefined);
   const byDay = new Map(initial.rules.map((r) => [r.dayOfWeek, r]));
   const [enabled, setEnabled] = useState<boolean[]>(() =>
     DAYS.map((_, day) => byDay.has(day)),
@@ -41,7 +42,7 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
 
   return (
     <div className="card" style={{ maxWidth: 620 }}>
-      <form action={formAction}>
+      <form action={formAction} onSubmit={keepFields(formAction)}>
         <label htmlFor="timezone">Your timezone (IANA)</label>
         <input id="timezone" name="timezone" defaultValue={initial.timezone} required />
         <span className="field-hint">

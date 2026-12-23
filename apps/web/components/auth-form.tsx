@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState, useEffect, useMemo, useState } from 'react';
+import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { scorePassword } from '@booking/shared';
+import { keepFields } from '../lib/submit-form';
 import type { AuthState } from '../app/auth-actions';
 
 function SubmitButton({ label }: { label: string }) {
@@ -52,7 +53,7 @@ export function AuthForm({
   mode: 'login' | 'signup';
   action: (state: AuthState, formData: FormData) => Promise<AuthState>;
 }) {
-  const [state, formAction] = useFormState(action, undefined);
+  const [state, formAction] = useActionState(action, undefined);
   const [tz, setTz] = useState('UTC');
   const [password, setPassword] = useState('');
   // Stable render timestamp for the honeypot fill-time check.
@@ -72,7 +73,7 @@ export function AuthForm({
     <div className="auth-wrap">
       <div className="card">
         <h2 className="center">{isSignup ? 'Create your account' : 'Welcome back'}</h2>
-        <form action={formAction}>
+        <form action={formAction} onSubmit={keepFields(formAction)}>
           {isSignup && (
             <>
               <label htmlFor="name">Name</label>
