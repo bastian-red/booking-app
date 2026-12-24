@@ -37,3 +37,6 @@ e2e/demo-shots/
 
 # Session parked by e2e/tests/auth.setup.ts. Holds a real session cookie.
 e2e/.auth/
+
+# Prisma client, written by `pnpm db:generate` (see packages/db/prisma/schema.prisma).
+packages/db/src/generated/

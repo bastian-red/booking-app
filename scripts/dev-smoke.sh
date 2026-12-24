@@ -81,8 +81,7 @@ EVENT_TYPE_ID="$(
   . ./.env
   set +a
   pnpm --filter @booking/db exec node -e "
-    const { PrismaClient } = require('@prisma/client');
-    const prisma = new PrismaClient();
+    const prisma = require('./dist').getPrisma();
     prisma.eventType
       .findFirst({ where: { slug: 'intro-call' }, select: { id: true } })
       .then((row) => {

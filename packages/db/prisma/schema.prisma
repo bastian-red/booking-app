@@ -5,12 +5,14 @@
 // and resolved to UTC by the slot engine. Money is integer cents (Stripe-native).
 
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  // TypeScript inside src/, so the package build compiles it like its own code.
+  output       = "../src/generated"
+  moduleFormat = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum BookingStatus {

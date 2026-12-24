@@ -3,10 +3,11 @@
  * Password for demo@booking.local is "password123".
  * Idempotent: safe to run repeatedly.
  */
-import { PrismaClient } from '@prisma/client';
+import './load-env';
 import { scryptSync, randomBytes } from 'node:crypto';
+import { getPrisma } from '../src';
 
-const prisma = new PrismaClient();
+const prisma = getPrisma();
 
 // Mirror of the hash format used by the web auth layer (scrypt).
 function hashPassword(password: string): string {

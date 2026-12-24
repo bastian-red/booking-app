@@ -15,22 +15,20 @@
     "generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
-    "migrate:diff": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "migrate:diff": "prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script",
     "studio": "prisma studio",
     "seed": "tsx prisma/seed.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  },
   "dependencies": {
-    "@prisma/client": "^5.22.0"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
     "@booking/config": "workspace:*",
     "@types/node": "^24.0.0",
-    "prisma": "^5.22.0",
+    "prisma": "^7.10.1",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3"
   }

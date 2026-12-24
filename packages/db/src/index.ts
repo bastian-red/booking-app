@@ -1,8 +1,33 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/client';
 
 // Re-export generated types + enums so consumers import everything from @booking/db.
-export * from '@prisma/client';
-export { PrismaClient };
+export * from './generated/client';
+
+/** How long a query waits for a free connection, or for Postgres to answer at all. */
+const CONNECTION_TIMEOUT_MS = 10_000;
+
+/**
+ * What every PrismaClient in this repo is constructed with.
+ *
+ * The `pg` driver ignores `schema` and `connection_limit` in the URL, which Prisma's
+ * own engine used to read, and waits for a connection forever by default.
+ */
+export function prismaOptions(url = process.env.DATABASE_URL): { adapter: PrismaPg } {
+  if (!url) throw new Error('DATABASE_URL is not set');
+  const params = new URL(url).searchParams;
+  const limit = Number(params.get('connection_limit'));
+  return {
+    adapter: new PrismaPg(
+      {
+        connectionString: url,
+        connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+        ...(limit > 0 && { max: limit }),
+      },
+      { schema: params.get('schema') ?? undefined },
+    ),
+  };
+}
 
 /**
  * Postgres error code for an exclusion-constraint / unique violation.
@@ -23,7 +48,7 @@ let prisma: PrismaClient | undefined;
  */
 export function getPrisma(): PrismaClient {
   if (!prisma) {
-    prisma = new PrismaClient();
+    prisma = new PrismaClient(prismaOptions());
   }
   return prisma;
 }

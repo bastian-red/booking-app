@@ -51,7 +51,9 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
+    // The apps import the workspace packages from `dist/`, which a fresh clone lacks.
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },

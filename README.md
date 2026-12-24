@@ -70,7 +70,7 @@ flowchart LR
 | Frontend      | Next.js 16 (App Router), React 19, Auth.js v5 (credentials, JWT)        |
 | Backend       | NestJS 11 (REST)                                              |
 | Worker        | BullMQ (reminders, pending-booking expiry, heartbeat)         |
-| Database      | PostgreSQL 16 + Prisma                                        |
+| Database      | PostgreSQL 16 + Prisma 7                                      |
 | Cache / queue | Redis 7 (locks, BullMQ, worker heartbeat)                     |
 | Payments      | Stripe (Checkout + idempotent webhooks), toggleable           |
 | Email         | Nodemailer → Mailhog in dev                                   |
@@ -108,6 +108,7 @@ pnpm install
 cp .env.example .env        # generate AUTH_SECRET with: openssl rand -base64 32
 
 # 4. Database
+pnpm db:generate            # write the typed Prisma client
 pnpm db:deploy              # apply migrations (creates the exclusion constraint)
 pnpm db:seed                # demo host: demo@booking.local / password123
 
