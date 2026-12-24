@@ -20,12 +20,13 @@
   "dependencies": {
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@booking/config": "workspace:*",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

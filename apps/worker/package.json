@@ -13,14 +13,15 @@
     "@booking/db": "workspace:*",
     "@booking/notifications": "workspace:*",
     "@booking/shared": "workspace:*",
-    "bullmq": "^5.81.6",
+    "bullmq": "^6.9.1",
     "ioredis": "^5.4.2"
   },
   "devDependencies": {
     "@booking/config": "workspace:*",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

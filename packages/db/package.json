@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@booking/config": "workspace:*",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "prisma": "^5.22.0",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3"

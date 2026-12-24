@@ -35,5 +35,10 @@
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm exec node scripts/pre-commit.mjs"
+  },
+  "pnpm": {
+    "overrides": {
+      "@nestjs/cli>glob": "^14.0.6"
+    }
   }
 }

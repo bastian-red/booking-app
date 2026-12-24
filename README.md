@@ -68,7 +68,7 @@ flowchart LR
 | Layer         | Choice                                                        |
 | ------------- | ------------------------------------------------------------- |
 | Frontend      | Next.js 16 (App Router), React 19, Auth.js v5 (credentials, JWT)        |
-| Backend       | NestJS 10 (REST)                                              |
+| Backend       | NestJS 11 (REST)                                              |
 | Worker        | BullMQ (reminders, pending-booking expiry, heartbeat)         |
 | Database      | PostgreSQL 16 + Prisma                                        |
 | Cache / queue | Redis 7 (locks, BullMQ, worker heartbeat)                     |
