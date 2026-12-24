@@ -39,18 +39,31 @@ export const slugSchema = z
   .max(80)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be kebab-case');
 
-export const eventTypeInputSchema = z.object({
+/** No defaults here: zod 4 fills them in even under `.partial()`. */
+const eventTypeFields = z.object({
   title: z.string().min(1).max(120),
   slug: slugSchema,
   description: z.string().max(2000).optional(),
   durationMinutes: z.number().int().min(5).max(480),
-  priceCents: z.number().int().min(0).max(1_000_000).nullable().default(0),
-  currency: z.string().length(3).toLowerCase().default('usd'),
-  bufferBeforeMin: z.number().int().min(0).max(240).default(0),
-  bufferAfterMin: z.number().int().min(0).max(240).default(0),
-  isActive: z.boolean().default(true),
+  priceCents: z.number().int().min(0).max(1_000_000).nullable(),
+  currency: z.string().length(3).toLowerCase(),
+  bufferBeforeMin: z.number().int().min(0).max(240),
+  bufferAfterMin: z.number().int().min(0).max(240),
+  isActive: z.boolean(),
+});
+
+export const eventTypeInputSchema = eventTypeFields.extend({
+  priceCents: eventTypeFields.shape.priceCents.default(0),
+  currency: eventTypeFields.shape.currency.default('usd'),
+  bufferBeforeMin: eventTypeFields.shape.bufferBeforeMin.default(0),
+  bufferAfterMin: eventTypeFields.shape.bufferAfterMin.default(0),
+  isActive: eventTypeFields.shape.isActive.default(true),
 });
 export type EventTypeInput = z.infer<typeof eventTypeInputSchema>;
+
+/** A partial edit. A field left out stays out, so it keeps its stored value. */
+export const eventTypeUpdateSchema = eventTypeFields.partial();
+export type EventTypeUpdate = z.infer<typeof eventTypeUpdateSchema>;
 
 // ---- Availability ----
 export const availabilityRuleSchema = z

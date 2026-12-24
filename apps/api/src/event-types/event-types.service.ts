@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PG_UNIQUE_VIOLATION, Prisma, type EventType } from '@booking/db';
-import type { EventTypeInput } from '@booking/shared';
+import type { EventTypeInput, EventTypeUpdate } from '@booking/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 function isUniqueViolation(err: unknown): boolean {
@@ -46,7 +46,7 @@ export class EventTypesService {
     }
   }
 
-  async update(hostId: string, id: string, input: Partial<EventTypeInput>): Promise<EventType> {
+  async update(hostId: string, id: string, input: EventTypeUpdate): Promise<EventType> {
     await this.getOwned(hostId, id);
     try {
       return await this.prisma.eventType.update({ where: { id }, data: input });

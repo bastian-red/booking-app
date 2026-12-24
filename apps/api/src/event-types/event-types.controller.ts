@@ -9,7 +9,12 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { eventTypeInputSchema, type EventTypeInput } from '@booking/shared';
+import {
+  eventTypeInputSchema,
+  eventTypeUpdateSchema,
+  type EventTypeInput,
+  type EventTypeUpdate,
+} from '@booking/shared';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentHost } from '../auth/current-host.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -37,7 +42,7 @@ export class EventTypesController {
   update(
     @CurrentHost() hostId: string,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(eventTypeInputSchema.partial())) body: Partial<EventTypeInput>,
+    @Body(new ZodValidationPipe(eventTypeUpdateSchema)) body: EventTypeUpdate,
   ) {
     return this.service.update(hostId, id, body);
   }
