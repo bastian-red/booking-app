@@ -30,6 +30,26 @@ export function prismaOptions(url = process.env.DATABASE_URL): { adapter: Prisma
 }
 
 /**
+ * Prove Postgres answers, or throw a sentence that says why. `$connect()` is not
+ * enough: with the `pg` driver it opens nothing and succeeds without a database.
+ */
+export async function pingDatabase(prisma: Pick<PrismaClient, '$queryRaw'>): Promise<void> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (err) {
+    const { code, meta } = err as {
+      code?: string;
+      meta?: { driverAdapterError?: { cause?: { originalMessage?: string; kind?: string } } };
+    };
+    const cause = meta?.driverAdapterError?.cause;
+    throw new Error(
+      `Cannot reach Postgres: ${cause?.originalMessage ?? cause?.kind ?? code ?? String(err)}`,
+      { cause: err },
+    );
+  }
+}
+
+/**
  * Postgres error code for an exclusion-constraint / unique violation.
  * 23P01 = exclusion_violation (our booking overlap guard),
  * 23505 = unique_violation.
