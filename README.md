@@ -15,8 +15,8 @@ The two hard problems are solved properly:
 
 ![Demo](assets/demo.gif)
 
-*The booking flow, recorded from the Playwright suite: a host publishes availability, a guest opens
-the public link and books a slot, and the double-booking guard refuses the second attempt.*
+*The booking flow, recorded with Playwright: a guest opens the public link, picks a time and books it,
+then the host sees the booking and the weekly hours it was cut from.*
 
 Not deployed anywhere, deliberately: this repo is the artefact. It runs locally in about a minute
 (see [Running it](#running-it)) and the flow above is reproducible with `pnpm --filter @booking/e2e
