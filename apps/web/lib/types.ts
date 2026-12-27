@@ -26,6 +26,8 @@ export interface Booking {
   id: string;
   status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED';
   eventTypeId: string;
+  eventTitle: string;
+  hostName: string;
   startUtc: string;
   endUtc: string;
   guestName: string;
@@ -47,11 +49,4 @@ export function minutesToHHMM(m: number): string {
 export function hhmmToMinutes(s: string): number {
   const [h, m] = s.split(':').map(Number);
   return (h ?? 0) * 60 + (m ?? 0);
-}
-
-export function formatPrice(cents: number | null, currency: string): string {
-  if (!cents) return 'Free';
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(
-    cents / 100,
-  );
 }

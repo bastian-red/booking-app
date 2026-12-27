@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SlotDto } from '@booking/shared';
 import { PUBLIC_API_BASE_URL } from '../lib/config';
@@ -46,7 +46,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
   const [tz] = useState(guestTimezone);
   const [slots, setSlots] = useState<SlotDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [month, setMonth] = useState<MonthKey | null>(null);
   const [selectedDate, setSelectedDate] = useState<DayKey | null>(null);
   const [selected, setSelected] = useState<SlotDto | null>(null);
@@ -54,26 +54,36 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const detailsRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
+  const loadSlots = useCallback(async () => {
     const from = new Date().toISOString();
     const to = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     const url = `${PUBLIC_API_BASE_URL}/public/event-types/${eventTypeId}/slots?from=${encodeURIComponent(
       from,
     )}&to=${encodeURIComponent(to)}&tz=${encodeURIComponent(tz)}`;
-    setLoading(true);
-    fetch(url)
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`Failed to load slots (${res.status})`);
-        return (await res.json()) as SlotDto[];
-      })
-      .then((data) => {
-        setSlots(data);
-        setLoadError(null);
-      })
-      .catch((err: Error) => setLoadError(err.message))
-      .finally(() => setLoading(false));
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(String(res.status));
+      setSlots((await res.json()) as SlotDto[]);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [eventTypeId, tz]);
+
+  useEffect(() => {
+    void loadSlots();
+  }, [loadSlots]);
+
+  // On a phone the details form opens below the fold, so picking a time looked like
+  // it did nothing. `nearest` leaves a desktop, where it is already visible, alone.
+  useEffect(() => {
+    if (selected) detailsRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
 
   const byDate = useMemo(() => {
     const map = new Map<DayKey, SlotDto[]>();
@@ -108,7 +118,8 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
     return [monthOf(dates[0]!), monthOf(dates[dates.length - 1]!)] as const;
   }, [dates]);
 
-  async function submit() {
+  async function submit(event: FormEvent) {
+    event.preventDefault();
     if (!selected) return;
     setSubmitting(true);
     setFormError(null);
@@ -120,10 +131,16 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
       guestTimezone: tz,
     });
     if (!result.ok) {
-      setFormError(result.error);
       setSubmitting(false);
-      // Clear the selection so a just-taken time cannot be resubmitted.
+      if (!result.taken) {
+        setFormError(result.error);
+        return;
+      }
+      // The refusal sits above the times, not in the form: clearing the selection
+      // removes the form, and for a long time it took the message away with it.
+      setRefusal(`${result.error} Pick another time. Your name and email are kept.`);
       setSelected(null);
+      await loadSlots();
       return;
     }
     if (result.checkoutUrl) {
@@ -133,10 +150,36 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
     router.push(`/booking/${result.id}`);
   }
 
-  if (loading) return <div className="card muted">Loading availability…</div>;
-  if (loadError) return <div className="card error">{loadError}</div>;
+  if (loading)
+    return (
+      <div className="card muted" role="status">
+        Loading available times…
+      </div>
+    );
+  if (loadError)
+    return (
+      <div className="card error" role="alert">
+        <p>The available times could not be loaded.</p>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setLoading(true);
+            void loadSlots();
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    );
   if (slots.length === 0)
-    return <div className="empty">No open slots in the next 30 days.</div>;
+    return (
+      <div className="empty">
+        {refusal && <p role="alert">That was the last open time.</p>}
+        <p>No open times in the next 30 days.</p>
+        <p className="small">Ask your host when they expect to have more.</p>
+      </div>
+    );
 
   const daySlots = selectedDate ? (byDate.get(selectedDate) ?? []) : [];
   const shown = month ?? monthOf(dates[0]!);
@@ -224,6 +267,13 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
           Times in <strong>{tz}</strong>
         </p>
 
+        {refusal && (
+          <p className="notice refusal" role="alert">
+            {refusal}
+          </p>
+        )}
+
+        {daySlots.length === 0 && <p className="muted small">No times left on this day.</p>}
         <div className="slots" role="group" aria-label="Available times">
           {daySlots.map((s) => (
             <button
@@ -231,7 +281,11 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
               key={s.startUtc}
               className="slot"
               aria-pressed={selected?.startUtc === s.startUtc}
-              onClick={() => setSelected(s)}
+              onClick={() => {
+                setSelected(s);
+                setRefusal(null);
+                setFormError(null);
+              }}
             >
               {clock(s.startInGuestTz)}
             </button>
@@ -239,24 +293,39 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
         </div>
 
         {selected && (
-          <div className="booking-form">
+          <form className="booking-form" ref={detailsRef} onSubmit={submit}>
             <h3>Your details</h3>
+            <p className="small">
+              {dayLabel(selected.startInGuestTz.slice(0, 10))} at{' '}
+              <strong className="tabular">{clock(selected.startInGuestTz)}</strong>, {tz} time
+            </p>
             <label htmlFor="name">Name</label>
-            <input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
+            <input
+              id="name"
+              name="name"
+              autoComplete="name"
+              maxLength={120}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
             <label htmlFor="email">Email</label>
             <input
               id="email"
+              name="email"
               type="email"
+              autoComplete="email"
+              spellCheck={false}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
             <div style={{ marginTop: 'var(--s-4)' }}>
               <button
+                type="submit"
                 className="btn btn-primary"
                 style={{ width: '100%' }}
-                disabled={submitting || !name || !email}
-                onClick={submit}
+                disabled={submitting}
               >
                 {submitting ? 'Booking…' : `Confirm ${clock(selected.startInGuestTz)}`}
               </button>
@@ -266,7 +335,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
                 {formError}
               </p>
             )}
-          </div>
+          </form>
         )}
       </div>
     </div>

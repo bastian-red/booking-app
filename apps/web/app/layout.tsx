@@ -50,8 +50,9 @@ const ui = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Booking',
-  description: 'Concurrency-safe, timezone-correct scheduling (Calendly-style).',
+  title: { default: 'Booking', template: '%s · Booking' },
+  description:
+    'Share a link, and people book a free time with you in their own timezone. Two bookings can never overlap.',
 };
 
 /**

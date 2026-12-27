@@ -104,10 +104,19 @@ function prettyTime(startUtc: Date, tz: string): string {
   return `${formatInTimeZone(startUtc, tz, 'EEE, dd MMM yyyy, HH:mm')} (${tz})`;
 }
 
+/** Names and titles are typed by strangers, so they are text in the HTML part, never markup. */
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
 /** Pure: renders the confirmation email. */
 export function renderConfirmation(data: BookingEmailData): EmailMessage {
   const when = prettyTime(data.startUtc, data.guestTimezone);
-  const manageUrl = `${data.appBaseUrl}/booking/${data.bookingId}`;
+  const bookingUrl = `${data.appBaseUrl}/booking/${data.bookingId}`;
   const subject = `Confirmed: ${data.eventTitle} on ${formatInTimeZone(
     data.startUtc,
     data.guestTimezone,
@@ -122,18 +131,18 @@ export function renderConfirmation(data: BookingEmailData): EmailMessage {
     `When: ${when}`,
     `Duration: ${data.durationMinutes} minutes`,
     ``,
-    `Manage your booking: ${manageUrl}`,
+    `View your booking: ${bookingUrl}`,
   ].join('\n');
   const html = `
     <h2>Booking confirmed</h2>
-    <p>Hi ${data.guestName},</p>
-    <p>Your booking with <strong>${data.hostName}</strong> is confirmed.</p>
+    <p>Hi ${escapeHtml(data.guestName)},</p>
+    <p>Your booking with <strong>${escapeHtml(data.hostName)}</strong> is confirmed.</p>
     <ul>
-      <li><strong>Event:</strong> ${data.eventTitle}</li>
+      <li><strong>Event:</strong> ${escapeHtml(data.eventTitle)}</li>
       <li><strong>When:</strong> ${when}</li>
       <li><strong>Duration:</strong> ${data.durationMinutes} minutes</li>
     </ul>
-    <p><a href="${manageUrl}">Manage your booking</a></p>
+    <p><a href="${bookingUrl}">View your booking</a></p>
   `.trim();
   return { to: data.guestEmail, subject, html, text };
 }
@@ -156,10 +165,10 @@ export function renderReminder(data: BookingEmailData): EmailMessage {
   ].join('\n');
   const html = `
     <h2>Upcoming booking reminder</h2>
-    <p>Hi ${data.guestName},</p>
-    <p>A reminder for your booking with <strong>${data.hostName}</strong>.</p>
+    <p>Hi ${escapeHtml(data.guestName)},</p>
+    <p>A reminder for your booking with <strong>${escapeHtml(data.hostName)}</strong>.</p>
     <ul>
-      <li><strong>Event:</strong> ${data.eventTitle}</li>
+      <li><strong>Event:</strong> ${escapeHtml(data.eventTitle)}</li>
       <li><strong>When:</strong> ${when}</li>
     </ul>
   `.trim();

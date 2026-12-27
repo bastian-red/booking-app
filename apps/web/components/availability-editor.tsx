@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { keepFields } from '../lib/submit-form';
 import { DAYS, minutesToHHMM, type Availability } from '../lib/types';
@@ -17,8 +17,6 @@ function Submit() {
 
 /**
  * The week as seven rows, each one either on or off.
- *
- * Two things changed here beyond the paint.
  *
  * The `enabled` checkboxes are controlled now. They used to be uncontrolled
  * with `defaultChecked`, which meant nothing on the page could react to them,
@@ -39,13 +37,38 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
   const [enabled, setEnabled] = useState<boolean[]>(() =>
     DAYS.map((_, day) => byDay.has(day)),
   );
+  // Filled after mount: the browser and the server can know different lists, and a list
+  // that differs between them breaks hydration.
+  const [zones, setZones] = useState<string[]>([]);
+  useEffect(() => setZones(Intl.supportedValuesOf('timeZone')), []);
+  const [edited, setEdited] = useState(false);
+  useEffect(() => setEdited(false), [state]);
 
   return (
     <div className="card" style={{ maxWidth: 620 }}>
-      <form action={formAction} onSubmit={keepFields(formAction)}>
-        <label htmlFor="timezone">Your timezone (IANA)</label>
-        <input id="timezone" name="timezone" defaultValue={initial.timezone} required />
-        <span className="field-hint">
+      <form
+        action={formAction}
+        onSubmit={keepFields(formAction)}
+        onChange={() => setEdited(true)}
+      >
+        <label htmlFor="timezone">Your timezone</label>
+        <input
+          id="timezone"
+          name="timezone"
+          list="timezones"
+          defaultValue={initial.timezone}
+          aria-describedby="timezone-hint"
+          autoComplete="off"
+          spellCheck={false}
+          translate="no"
+          required
+        />
+        <datalist id="timezones">
+          {zones.map((zone) => (
+            <option key={zone} value={zone} />
+          ))}
+        </datalist>
+        <span className="field-hint" id="timezone-hint">
           Weekly hours below are in this timezone. Guests always see their own.
         </span>
 
@@ -97,8 +120,11 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
           </div>
         </fieldset>
 
-        <div style={{ marginTop: 'var(--s-6)' }}>
+        <div className="row" style={{ marginTop: 'var(--s-6)' }}>
           <Submit />
+          <span role="status" className="small saved">
+            {state?.saved && !edited && 'Saved. Guests see these hours now.'}
+          </span>
         </div>
         {state?.error && (
           <p className="error" role="alert">

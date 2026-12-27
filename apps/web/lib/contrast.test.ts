@@ -174,7 +174,7 @@ describe.each(Object.entries(PALETTES))('%s palette', (scope, palette) => {
   });
 
   it('the accent wash still carries accent-ink and body text', () => {
-    // .eyebrow and the hovered slot paint --accent-ink on --accent-wash, which
+    // The hovered slot paints --accent-ink on --accent-wash, which
     // is not in BACKGROUNDS because nothing else lands on it.
     const wash = resolve(palette, '--accent-wash');
     for (const fg of ['--accent-ink', '--text'] as const) {

@@ -11,6 +11,14 @@ import { SlotsService } from '../slots/slots.service';
 
 const LOCK_TTL_MS = 10_000;
 
+/** What a person needs beside the time: which event, and with whom. */
+const WITH_NAMES = {
+  eventType: { select: { title: true } },
+  host: { select: { name: true } },
+} as const;
+
+type NamedBooking = Booking & { eventType: { title: string }; host: { name: string } };
+
 @Injectable()
 export class BookingsService {
   constructor(
@@ -22,11 +30,13 @@ export class BookingsService {
     @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
-  private toDto(booking: Booking, checkoutUrl?: string): BookingDto {
+  private toDto(booking: NamedBooking, checkoutUrl?: string): BookingDto {
     return {
       id: booking.id,
       status: booking.status as BookingStatus,
       eventTypeId: booking.eventTypeId,
+      eventTitle: booking.eventType.title,
+      hostName: booking.host.name,
       startUtc: booking.startUtc.toISOString(),
       endUtc: booking.endUtc.toISOString(),
       guestName: booking.guestName,
@@ -60,7 +70,7 @@ export class BookingsService {
     }
 
     try {
-      let booking: Booking;
+      let booking: NamedBooking;
       try {
         booking = await this.prisma.booking.create({
           data: {
@@ -75,6 +85,7 @@ export class BookingsService {
             priceCents,
             currency: eventType.currency,
           },
+          include: WITH_NAMES,
         });
       } catch (err) {
         if (isBookingOverlapError(err)) {
@@ -96,6 +107,7 @@ export class BookingsService {
         booking = await this.prisma.booking.update({
           where: { id: booking.id },
           data: { stripeSessionId: session.sessionId },
+          include: WITH_NAMES,
         });
         // Free the slot if the guest never pays.
         await this.queue.enqueueExpiry(booking.id, this.config.pendingExpiryMinutes * 60_000);
@@ -129,7 +141,7 @@ export class BookingsService {
   }
 
   async getById(id: string): Promise<BookingDto> {
-    const booking = await this.prisma.booking.findUnique({ where: { id } });
+    const booking = await this.prisma.booking.findUnique({ where: { id }, include: WITH_NAMES });
     if (!booking) throw new NotFoundException('Booking not found');
     return this.toDto(booking);
   }
@@ -138,6 +150,7 @@ export class BookingsService {
     const bookings = await this.prisma.booking.findMany({
       where: { hostId },
       orderBy: { startUtc: 'asc' },
+      include: WITH_NAMES,
     });
     return bookings.map((b) => this.toDto(b));
   }

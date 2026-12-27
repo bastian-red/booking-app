@@ -73,9 +73,9 @@ test.describe('@demo', () => {
 
     await page.goto('/dashboard/event-types/new');
     await page.getByLabel('Title').fill('Intro Call');
-    await page.getByLabel('Slug (kebab-case)').fill(slug);
+    await page.getByLabel('Slug').fill(slug);
     await page.getByLabel('Duration (minutes)').fill('30');
-    await page.getByLabel('Price (cents, 0 = free)').fill('0');
+    await page.getByLabel('Price (0 = free)').fill('0');
     await page.getByRole('button', { name: 'Create event type' }).click();
     await page.waitForURL(/\/dashboard$/);
 

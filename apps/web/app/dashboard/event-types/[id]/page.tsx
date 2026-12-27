@@ -1,7 +1,10 @@
+import type { Metadata } from 'next';
 import { apiFetch } from '@/lib/api';
 import { EventTypeForm } from '@/components/event-type-form';
 import type { EventType } from '@/lib/types';
 import { updateEventType, type FormState } from '../../actions';
+
+export const metadata: Metadata = { title: 'Edit event type' };
 
 export default async function EditEventTypePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,7 +22,7 @@ export default async function EditEventTypePage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <h2>Edit event type</h2>
+      <h1 className="page-title">Edit event type</h1>
       <EventTypeForm action={action} initial={eventType} />
     </>
   );

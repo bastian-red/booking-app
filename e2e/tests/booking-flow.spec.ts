@@ -45,12 +45,12 @@ test('host sets up an event and a guest books it', async ({ page }) => {
   await test.step('create a free event type', async () => {
     await page.goto('/dashboard/event-types/new');
     await page.getByLabel('Title').fill('E2E Session');
-    await page.getByLabel('Slug (kebab-case)').fill(slug);
+    await page.getByLabel('Slug').fill(slug);
     await page.getByLabel('Duration (minutes)').fill('30');
-    await page.getByLabel('Price (cents, 0 = free)').fill('0');
+    await page.getByLabel('Price (0 = free)').fill('0');
     await page.getByRole('button', { name: 'Create event type' }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByText('E2E Session')).toBeVisible();
+    await expect(page.getByText('E2E Session', { exact: true })).toBeVisible();
   });
 
   let bookingLink = '';

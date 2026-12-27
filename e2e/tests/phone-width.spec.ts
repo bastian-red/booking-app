@@ -2,11 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { HOST_STATE } from './helpers';
 
 /**
- * No page may be wider than a phone. Wide content scrolls inside its own box.
- *
- * That box has to be `position: relative`: screen-reader-only text is absolutely
- * positioned, and without a positioned ancestor it escapes the box and widens the
- * whole page, although nothing visible is out of place.
+ * No page may be wider than a phone. The tables become labelled records at this width, so
+ * a booking's status and an event type's actions are on the screen, not off its right edge.
  */
 test.use({ viewport: { width: 390, height: 844 }, storageState: HOST_STATE });
 

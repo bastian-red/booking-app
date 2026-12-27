@@ -72,7 +72,7 @@ export function AuthForm({
   return (
     <div className="auth-wrap">
       <div className="card">
-        <h2 className="center">{isSignup ? 'Create your account' : 'Welcome back'}</h2>
+        <h1 className="page-title center">{isSignup ? 'Create your account' : 'Welcome back'}</h1>
         <form action={formAction} onSubmit={keepFields(formAction)}>
           {isSignup && (
             <>
@@ -88,7 +88,14 @@ export function AuthForm({
             </>
           )}
           <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" required autoComplete="email" />
+          <input
+            id="email"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            spellCheck={false}
+          />
           <label htmlFor="password">Password</label>
           <input
             id="password"
@@ -102,7 +109,11 @@ export function AuthForm({
           <div style={{ marginTop: 16 }}>
             <SubmitButton label={isSignup ? 'Sign up' : 'Log in'} />
           </div>
-          {state?.error && <p className="error">{state.error}</p>}
+          {state?.error && (
+            <p className="error" role="alert">
+              {state.error}
+            </p>
+          )}
         </form>
         <p className="center muted" style={{ marginTop: 16 }}>
           {isSignup ? (
@@ -115,7 +126,11 @@ export function AuthForm({
             </>
           )}
         </p>
-        {isSignup && <p className="center muted">Detected timezone: {tz}</p>}
+        {isSignup && (
+          <p className="center muted small">
+            Your timezone looks like {tz}. You can change it later.
+          </p>
+        )}
       </div>
     </div>
   );

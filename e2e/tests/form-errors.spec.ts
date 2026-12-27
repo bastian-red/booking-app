@@ -14,6 +14,20 @@ test('a failed login keeps the email', async ({ page }) => {
   await expect(page.getByLabel('Email')).toHaveValue(HOST.email);
 });
 
+test('a name made only of spaces is refused, on the sign-up form', async ({ page }) => {
+  const email = `blank+${Date.now()}@e2e.local`;
+  await page.goto('/signup');
+  await page.getByLabel('Name').fill('   ');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('E2eStr0ngPass');
+  // The honeypot refuses anything sent sooner than two seconds after the page opened.
+  await page.waitForTimeout(2200);
+  await page.getByRole('button', { name: 'Sign up' }).click();
+  await expect(page.locator('.error')).toContainText(/name/i);
+  await expect(page).toHaveURL(/\/signup/);
+  await expect(page.getByLabel('Email')).toHaveValue(email);
+});
+
 test.describe('as a host', () => {
   test.use({ storageState: HOST_STATE });
 

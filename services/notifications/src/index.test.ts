@@ -37,6 +37,14 @@ describe('renderConfirmation', () => {
   });
 });
 
+describe('names typed by a stranger', () => {
+  it.each([renderConfirmation, renderReminder])('%o shows them as text, not markup', (render) => {
+    const msg = render({ ...data, guestName: '<a href="https://evil.example">Win</a>' });
+    expect(msg.html).not.toContain('<a href="https://evil.example">');
+    expect(msg.html).toContain('&lt;a href=&quot;https://evil.example&quot;&gt;Win&lt;/a&gt;');
+  });
+});
+
 describe('renderReminder', () => {
   it('formats the reminder time in the guest tz', () => {
     const msg = renderReminder(data);

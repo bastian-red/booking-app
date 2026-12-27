@@ -1,6 +1,12 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { Nav } from '@/components/nav';
 import { publicApiFetch, ApiError } from '@/lib/api';
-import { formatPrice, type Booking } from '@/lib/types';
+import { formatPrice } from '@/lib/price';
+import type { Booking } from '@/lib/types';
+import { whenIn } from '@/lib/when';
+
+export const metadata: Metadata = { title: 'Your booking' };
 
 /**
  * The confirmation, shaped like a receipt.
@@ -23,26 +29,14 @@ export default async function BookingStatusPage({
   try {
     booking = await publicApiFetch<Booking>(`/public/bookings/${id}`);
   } catch (err) {
-    const message = err instanceof ApiError ? err.message : 'Booking not found';
-    return (
-      <>
-        <Nav />
-        <main className="container" id="main">
-          <div className="card error">{message}</div>
-        </main>
-      </>
-    );
+    if (err instanceof ApiError && err.status === 404) notFound();
+    throw err;
   }
 
-  const start = new Date(booking.startUtc);
   // Rendered in the timezone the guest booked in, not the server's and not the
   // reader's: the appointment happens at a fixed instant, and the only useful
   // wall clock is the one the guest agreed to.
-  const localTime = new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'full',
-    timeStyle: 'short',
-    timeZone: booking.guestTimezone,
-  }).format(start);
+  const when = whenIn(booking.startUtc, booking.guestTimezone);
 
   const status = {
     CONFIRMED: { badge: 'badge-ok', label: 'Confirmed', heading: "You're booked" },
@@ -75,13 +69,21 @@ export default async function BookingStatusPage({
           <dl className="receipt-body">
             <div className="receipt-row">
               <dt>When</dt>
-              <dd className="receipt-when">
-                <time dateTime={booking.startUtc}>{localTime}</time>
+              <dd>
+                <time className="receipt-when" dateTime={booking.startUtc}>
+                  {when.day} at {when.time}
+                </time>
+                <br />
+                <span className="muted">{booking.guestTimezone} time</span>
               </dd>
             </div>
             <div className="receipt-row">
-              <dt>Timezone</dt>
-              <dd>{booking.guestTimezone}</dd>
+              <dt>What</dt>
+              <dd>
+                {booking.eventTitle}
+                <br />
+                <span className="muted">with {booking.hostName}</span>
+              </dd>
             </div>
             <div className="receipt-row">
               <dt>Guest</dt>
@@ -99,7 +101,7 @@ export default async function BookingStatusPage({
 
           {booking.status === 'CONFIRMED' && (
             <p className="muted small center" style={{ padding: '0 var(--s-6) var(--s-6)' }}>
-              A confirmation email is on its way. See you then.
+              A confirmation email is on its way to {booking.guestEmail}.
             </p>
           )}
         </article>

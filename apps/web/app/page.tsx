@@ -10,12 +10,10 @@ export default function Home() {
       <Nav />
       <main className="container" id="main">
         <section className="hero">
-          <p className="eyebrow">Timezone-correct scheduling</p>
           <h1>Scheduling that never double-books.</h1>
           <p>
-            A Calendly-style booking platform with timezone-correct slots, concurrency-safe
-            reservations backed by a Postgres exclusion constraint, Stripe payments, and email
-            reminders.
+            Set your weekly hours once and share a link. People pick a free time in their own
+            timezone, and nobody can take a time that is already gone.
           </p>
           <div className="row" style={{ marginTop: 'var(--s-6)' }}>
             <Link href="/signup" className="btn btn-primary">
@@ -29,24 +27,24 @@ export default function Home() {
 
         <div className="grid">
           <div className="card">
-            <h3>Timezone correct</h3>
+            <h2>Right in every timezone</h2>
             <p className="muted">
-              Availability is stored in your local time and resolved to UTC with full DST handling,
-              then shown to guests in their own timezone.
+              Your hours follow your own clock, daylight saving included. Each guest sees the same
+              times on theirs.
             </p>
           </div>
           <div className="card">
-            <h3>No double-booking</h3>
+            <h2>One booking per time</h2>
             <p className="muted">
-              A GiST exclusion constraint makes overlapping bookings structurally impossible, even
-              under heavy concurrency. A Redis lock keeps errors clean.
+              If two people press the button at the same moment, one gets the time and the other is
+              asked to pick again. The database itself refuses an overlap.
             </p>
           </div>
           <div className="card">
-            <h3>Payments &amp; reminders</h3>
+            <h2>Payments and reminders</h2>
             <p className="muted">
-              Paid event types checkout with Stripe (idempotent webhooks). Confirmation and reminder
-              emails are delivered by a background worker queue.
+              Charge for a session with Stripe, or keep it free. Guests get a confirmation by email
+              and a reminder before the meeting.
             </p>
           </div>
         </div>

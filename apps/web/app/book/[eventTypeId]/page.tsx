@@ -1,7 +1,28 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { Nav } from '@/components/nav';
 import { SlotPicker } from '@/components/slot-picker';
 import { publicApiFetch, ApiError } from '@/lib/api';
-import { formatPrice, type PublicEventType } from '@/lib/types';
+import { formatPrice } from '@/lib/price';
+import type { PublicEventType } from '@/lib/types';
+
+/** Once per request: the title and the page both need it. */
+const loadEventType = cache(async (id: string): Promise<PublicEventType> => {
+  try {
+    return await publicApiFetch<PublicEventType>(`/public/event-types/${encodeURIComponent(id)}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) notFound();
+    throw err;
+  }
+});
+
+type Props = { params: Promise<{ eventTypeId: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const eventType = await loadEventType((await params).eventTypeId);
+  return { title: `${eventType.title} with ${eventType.hostName}` };
+}
 
 /**
  * The public booking page — the only screen most people will ever see.
@@ -11,22 +32,8 @@ import { formatPrice, type PublicEventType } from '@/lib/types';
  * calendar gets the room and the host's details are reduced to one line above
  * it.
  */
-export default async function BookPage({ params }: { params: Promise<{ eventTypeId: string }> }) {
-  const { eventTypeId } = await params;
-  let eventType: PublicEventType;
-  try {
-    eventType = await publicApiFetch<PublicEventType>(`/public/event-types/${eventTypeId}`);
-  } catch (err) {
-    const message = err instanceof ApiError ? err.message : 'Event not found';
-    return (
-      <>
-        <Nav />
-        <main className="container" id="main">
-          <div className="card error">{message}</div>
-        </main>
-      </>
-    );
-  }
+export default async function BookPage({ params }: Props) {
+  const eventType = await loadEventType((await params).eventTypeId);
 
   return (
     <>

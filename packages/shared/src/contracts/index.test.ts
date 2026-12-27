@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { eventTypeInputSchema, eventTypeUpdateSchema } from './index';
+import {
+  createBookingSchema,
+  eventTypeInputSchema,
+  eventTypeUpdateSchema,
+  signupSchema,
+} from './index';
 
 describe('event type schemas', () => {
   it('fills in the defaults when creating', () => {
@@ -19,5 +24,30 @@ describe('event type schemas', () => {
 
   it('leaves out what an edit did not mention, so it is not reset', () => {
     expect(eventTypeUpdateSchema.parse({ title: 'New name' })).toEqual({ title: 'New name' });
+  });
+});
+
+describe('names made only of spaces', () => {
+  const booking = {
+    eventTypeId: 'et_1',
+    startUtc: '2026-03-02T12:00:00.000Z',
+    guestName: 'Ana',
+    guestEmail: 'ana@example.com',
+    guestTimezone: 'America/Santiago',
+  };
+  const signup = { email: 'a@example.com', password: 'Str0ngPassword', name: 'Ana' };
+
+  it('are refused at sign-up, on a booking and as a title', () => {
+    const message = (r: { error?: { issues: { message: string }[] } }) =>
+      r.error?.issues[0]?.message;
+    expect(message(signupSchema.safeParse({ ...signup, name: '   ' }))).toBe('Enter your name');
+    expect(message(createBookingSchema.safeParse({ ...booking, guestName: ' \t ' }))).toBe(
+      'Enter your name',
+    );
+    expect(message(eventTypeUpdateSchema.safeParse({ title: '  ' }))).toBe('Enter a title');
+  });
+
+  it('are trimmed when they hold something', () => {
+    expect(createBookingSchema.parse({ ...booking, guestName: '  Ana ' }).guestName).toBe('Ana');
   });
 });

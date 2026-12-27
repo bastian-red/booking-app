@@ -48,6 +48,7 @@ interface RouteCase {
 const PUBLIC_ROUTES: RouteCase[] = [
   { name: 'home (anonymous)', path: '/' },
   { name: 'login', path: '/login' },
+  { name: 'dead booking link', path: '/book/no-such-event' },
   { name: 'signup', path: '/signup' },
   {
     name: 'signup with a weak password',
@@ -86,6 +87,17 @@ const HOST_ROUTES: RouteCase[] = [
     },
   },
   { name: 'dashboard', path: '/dashboard' },
+  {
+    name: 'dashboard (asking before a delete)',
+    path: '/dashboard',
+    prepare: async (page) => {
+      await page
+        .getByRole('button', { name: /^Delete / })
+        .first()
+        .click();
+      await expect(page.getByRole('button', { name: 'Keep it' })).toBeVisible();
+    },
+  },
   { name: 'availability editor', path: '/dashboard/availability' },
   { name: 'bookings list', path: '/dashboard/bookings' },
   { name: 'new event type', path: '/dashboard/event-types/new' },
