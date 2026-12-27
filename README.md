@@ -234,7 +234,8 @@ for the test lane would mean testing a product that does not ship.
 
 The other routes allow 60 requests a minute per IP. The host's own routes count per host instead (300 a
 minute, `apps/api/src/auth/host-throttler.guard.ts`): the dashboard is rendered on the web server, so
-counted by address every host would share one budget.
+counted by address every host would share one budget. The two reads behind a guest's pages (the event type
+and the booking) come from the web server too and allow 600.
 
 CI (`.github/workflows/ci.yml`) runs every lane on every push.
 
