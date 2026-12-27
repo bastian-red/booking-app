@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { CoreModule } from './core/core.module';
 import { RedisService } from './redis/redis.service';
 import { AuthGuard } from './auth/auth.guard';
+import { HostThrottlerGuard } from './auth/host-throttler.guard';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { HealthController } from './health/health.controller';
@@ -24,7 +25,8 @@ import { PaymentsController } from './payments/payments.controller';
     CoreModule,
     // Rate limiting backed by the existing Redis so limits are shared across
     // instances and survive restarts. Global default is 60 requests/minute per
-    // client IP; the auth routes tighten this with @Throttle (see auth.controller).
+    // route and client IP. The auth routes tighten this with @Throttle (see auth.controller)
+    // and the routes of a signed-in host count per host (see host-throttler.guard).
     ThrottlerModule.forRootAsync({
       inject: [RedisService],
       useFactory: (redis: RedisService) => ({
@@ -43,7 +45,7 @@ import { PaymentsController } from './payments/payments.controller';
     PaymentsController,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: HostThrottlerGuard },
     AuthGuard,
     AuthService,
     HealthService,
