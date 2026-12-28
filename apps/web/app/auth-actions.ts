@@ -1,6 +1,6 @@
 'use server';
 
-import { AuthError } from 'next-auth';
+import { AuthError, CredentialsSignin } from 'next-auth';
 import { signupSchema } from '@booking/shared';
 import { signIn } from '@/auth';
 import { publicApiFetch, ApiError } from '@/lib/api';
@@ -8,13 +8,23 @@ import { isHoneypotTripped } from '@/lib/honeypot';
 
 export type AuthState = { error?: string } | undefined;
 
+const UNREACHABLE = 'We could not reach the booking service. Try again in a moment.';
+
+/** Why a sign-in failed, without blaming a password nobody checked. */
+function signInError(error: AuthError): string {
+  if (!(error instanceof CredentialsSignin)) return UNREACHABLE;
+  if (error.code === 'too_many') return 'Too many attempts. Wait a few minutes and try again.';
+  if (error.code === 'unavailable') return UNREACHABLE;
+  return 'Invalid email or password';
+}
+
 export async function loginAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get('email') ?? '');
   const password = String(formData.get('password') ?? '');
   try {
     await signIn('credentials', { email, password, redirectTo: '/dashboard' });
   } catch (err) {
-    if (err instanceof AuthError) return { error: 'Invalid email or password' };
+    if (err instanceof AuthError) return { error: signInError(err) };
     throw err; // NEXT_REDIRECT and others must propagate.
   }
   return undefined;

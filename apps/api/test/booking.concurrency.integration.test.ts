@@ -72,7 +72,7 @@ afterAll(async () => {
   await prisma.availabilityRule.deleteMany({ where: { hostId } });
   await prisma.user.deleteMany({ where: { id: hostId } });
   await queue.onModuleDestroy();
-  await redis.onModuleDestroy();
+  await redis.onApplicationShutdown();
   await prisma.$disconnect();
 });
 

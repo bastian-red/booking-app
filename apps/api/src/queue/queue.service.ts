@@ -29,16 +29,23 @@ export class QueueService implements OnModuleDestroy {
         removeOnFail: 5000,
       },
     });
+    // The connection reports its own trouble; without a listener this would end the process.
+    this.queue.on('error', () => undefined);
   }
 
-  enqueueConfirmation(bookingId: string): Promise<unknown> {
-    return this.queue.add('confirmation', { bookingId });
+  /** One per booking, however many times it is asked for. */
+  async enqueueConfirmation(bookingId: string): Promise<void> {
+    await this.queue.add('confirmation', { bookingId }, { jobId: `confirmation-${bookingId}` });
   }
 
   /** Schedule a reminder `delayMs` from now. Skips if delay is not positive. */
   async enqueueReminder(bookingId: string, delayMs: number): Promise<void> {
     if (delayMs <= 0) return;
-    await this.queue.add('reminder', { bookingId }, { delay: delayMs });
+    await this.queue.add(
+      'reminder',
+      { bookingId },
+      { delay: delayMs, jobId: `reminder-${bookingId}` },
+    );
   }
 
   /** Schedule an expiry check for an unpaid booking. */

@@ -70,6 +70,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @booking/db generate
       - run: pnpm --filter "./packages/*" --filter "./services/*" build
+      # The outage tests start the built program.
+      - run: pnpm --filter @booking/api build
       - name: Apply migrations
         run: pnpm --filter @booking/db exec prisma migrate deploy
       - name: Run integration tests

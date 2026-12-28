@@ -1,7 +1,6 @@
 import { Controller, Headers, Inject, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { PaymentsService } from '@booking/payments';
-import { Prisma } from '@booking/db';
 import { PAYMENTS } from '../core/core.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingsService } from '../bookings/bookings.service';
@@ -41,20 +40,18 @@ export class PaymentsController {
       return;
     }
 
-    // Idempotency: record the event id; a duplicate delivery is a no-op.
-    try {
-      await this.prisma.stripeEvent.create({ data: { id: parsed.eventId, type: parsed.type } });
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        res.status(200).json({ duplicate: true });
-        return;
-      }
-      throw err;
+    // Recorded after the work, not before. If the work fails, the gateway delivers the event
+    // again and must find it undone: a paid booking dropped here is one that then expires.
+    // Two deliveries at once are harmless, confirmPaid does nothing the second time.
+    const { eventId: id, type } = parsed;
+    if (await this.prisma.stripeEvent.findUnique({ where: { id } })) {
+      res.status(200).json({ duplicate: true });
+      return;
     }
-
     if (parsed.isPaymentComplete && parsed.bookingId) {
       await this.bookings.confirmPaid(parsed.bookingId, parsed.paymentIntentId);
     }
+    await this.prisma.stripeEvent.createMany({ data: [{ id, type }], skipDuplicates: true });
     res.status(200).json({ received: true });
   }
 }

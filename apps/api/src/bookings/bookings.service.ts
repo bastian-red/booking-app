@@ -1,4 +1,10 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { isBookingOverlapError, type Booking, type BookingStatus } from '@booking/db';
 import type { PaymentsService } from '@booking/payments';
 import type { BookingDto, CreateBookingInput } from '@booking/shared';
@@ -10,6 +16,8 @@ import { PAYMENTS } from '../core/core.module';
 import { SlotsService } from '../slots/slots.service';
 
 const LOCK_TTL_MS = 10_000;
+
+const UNAVAILABLE = 'We cannot take bookings right now. Nothing was booked. Try again in a moment.';
 
 /** What a person needs beside the time: which event, and with whom. */
 const WITH_NAMES = {
@@ -59,12 +67,15 @@ export class BookingsService {
       throw new ConflictException('This time is not available.');
     }
 
-    const needsPayment =
-      this.payments.isEnabled() && (eventType.priceCents ?? 0) > 0;
+    const needsPayment = this.payments.isEnabled() && (eventType.priceCents ?? 0) > 0;
     const priceCents = needsPayment ? (eventType.priceCents ?? 0) : 0;
 
     const lockKey = `lock:${eventType.hostId}:${startUtc.toISOString()}`;
-    const token = await this.redis.acquireLock(lockKey, LOCK_TTL_MS);
+    // Postgres alone would keep two bookings apart. But without Redis there is no queue either:
+    // no confirmation email, and nothing to free a slot nobody paid for.
+    const token = await this.redis.acquireLock(lockKey, LOCK_TTL_MS).catch(() => {
+      throw new ServiceUnavailableException(UNAVAILABLE);
+    });
     if (!token) {
       throw new ConflictException('This time is being booked by someone else.');
     }
@@ -110,15 +121,31 @@ export class BookingsService {
           include: WITH_NAMES,
         });
         // Free the slot if the guest never pays.
-        await this.queue.enqueueExpiry(booking.id, this.config.pendingExpiryMinutes * 60_000);
+        await this.orUndo(
+          booking.id,
+          this.queue.enqueueExpiry(booking.id, this.config.pendingExpiryMinutes * 60_000),
+        );
         return this.toDto(booking, session.url);
       }
 
       // Free event: confirmed immediately.
-      await this.scheduleConfirmedNotifications(booking);
+      await this.orUndo(booking.id, this.scheduleConfirmedNotifications(booking));
       return this.toDto(booking);
     } finally {
       await this.redis.releaseLock(lockKey, token);
+    }
+  }
+
+  /** Redis went away after the booking was stored: take it back, and say so. */
+  private async orUndo(bookingId: string, scheduling: Promise<void>): Promise<void> {
+    try {
+      await scheduling;
+    } catch {
+      await this.prisma.booking.update({
+        where: { id: bookingId },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      throw new ServiceUnavailableException(UNAVAILABLE);
     }
   }
 
@@ -129,15 +156,20 @@ export class BookingsService {
     await this.queue.enqueueReminder(booking.id, reminderAt - Date.now());
   }
 
-  /** Called by the payment webhook: promote a paid booking to CONFIRMED. */
+  /**
+   * Called by the payment webhook: promote a paid booking to CONFIRMED.
+   *
+   * The emails are queued first. If that fails nothing has changed, and the gateway's next
+   * delivery starts over; the other way round it would find the booking confirmed and stop.
+   */
   async confirmPaid(bookingId: string, paymentIntentId?: string): Promise<void> {
     const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
     if (!booking || booking.status !== 'PENDING_PAYMENT') return;
-    const updated = await this.prisma.booking.update({
+    await this.scheduleConfirmedNotifications(booking);
+    await this.prisma.booking.update({
       where: { id: bookingId },
       data: { status: 'CONFIRMED', stripePaymentIntentId: paymentIntentId ?? null },
     });
-    await this.scheduleConfirmedNotifications(updated);
   }
 
   async getById(id: string): Promise<BookingDto> {

@@ -1,5 +1,7 @@
+import { visitorHeaders } from '@booking/shared/server';
+import { headers as requestHeaders } from 'next/headers';
 import { auth } from '../auth';
-import { API_BASE_URL } from './config';
+import { API_BASE_URL, authSecret } from './config';
 import { mintServiceToken } from './service-token';
 
 export class ApiError extends Error {
@@ -47,7 +49,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 export async function publicApiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...visitorHeaders(await requestHeaders(), authSecret()),
+      ...(init.headers ?? {}),
+    },
     cache: 'no-store',
   });
   return parse<T>(res);

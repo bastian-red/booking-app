@@ -14,9 +14,8 @@ import { SlotsService } from '../slots/slots.service';
 import { BookingsService } from '../bookings/bookings.service';
 
 /**
- * Requests per minute per IP for the two reads the web app makes on its server to render a
- * guest's page. All guests arrive from that one address, so the global 60 closed the booking
- * page for everybody. Both are single lookups by id.
+ * Requests per minute for the two reads the web app makes on its server to render a guest's
+ * page. An office of guests can share one address, and both are single lookups by id.
  */
 export const PAGE_RATE_LIMIT = { default: { limit: 600, ttl: 60_000 } };
 

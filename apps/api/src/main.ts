@@ -16,7 +16,8 @@ async function bootstrap(): Promise<void> {
   // Request validation is done with Zod contracts (packages/shared) inside the
   // controllers, so there is no Nest ValidationPipe / class-validator here.
   app.enableCors({ origin: config.appBaseUrl, credentials: true });
-  app.enableShutdownHooks();
+  // By default Nest sends itself the signal again when it is done, which reads as killed.
+  app.enableShutdownHooks([], { useProcessExit: true });
 
   await app.listen(config.port, '0.0.0.0');
   Logger.log(`API listening on :${config.port}`, 'Bootstrap');

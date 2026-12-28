@@ -15,8 +15,8 @@ The two hard problems are solved properly:
 
 ![Demo](assets/demo.gif)
 
-*The booking flow, recorded with Playwright: a guest opens the public link, picks a time and books it,
-then the host sees the booking and the weekly hours it was cut from.*
+_The booking flow, recorded with Playwright: a guest opens the public link, picks a time and books it,
+then the host sees the booking and the weekly hours it was cut from._
 
 Not deployed anywhere, deliberately: this repo is the artefact. It runs locally in about a minute
 (see [Running it](#running-it)) and the flow above is reproducible with `pnpm --filter @booking/e2e
@@ -57,7 +57,14 @@ flowchart LR
   `EXCLUDE USING gist (host_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE status <> 'CANCELLED'`.
   Two overlapping non-cancelled bookings for the same host can never both commit.
 - **Redis lock** (`apps/api/src/redis/redis.service.ts`): `SET NX PX` per `host:slotStart`, released with a
-  token-checked Lua script. Serializes racing attempts so losers get a clean `409`.
+  token-checked Lua script. Serializes racing attempts so losers get a clean `409`. Without Redis a
+  booking is refused with a `503` that says nothing was booked, because there would be no email and
+  nothing to free an unpaid slot. Every page that only reads keeps working
+  (`apps/api/test/outage.integration.test.ts` cuts the connection, and also freezes it).
+- **Rate limits** (`apps/api/src/common/throttle.ts`): everybody reaches the API through the web
+  server, so it signs the visitor's address (`packages/shared/src/server/client-address.ts`);
+  anybody can write `x-forwarded-for`. Ten sign-ins a minute per visitor, and twenty in fifteen
+  minutes per account from any address. Past that the account waits, and is never locked.
 - **Slot engine** (`packages/shared/src/slots/engine.ts`): pure, deterministic, unit-tested against DST
   spring-forward and fall-back transitions.
 
@@ -65,17 +72,17 @@ flowchart LR
 
 ## Tech stack
 
-| Layer         | Choice                                                        |
-| ------------- | ------------------------------------------------------------- |
-| Frontend      | Next.js 16 (App Router), React 19, Auth.js v5 (credentials, JWT)        |
-| Backend       | NestJS 11 (REST)                                              |
-| Worker        | BullMQ (reminders, pending-booking expiry, heartbeat)         |
-| Database      | PostgreSQL 16 + Prisma 7                                      |
-| Cache / queue | Redis 7 (locks, BullMQ, worker heartbeat)                     |
-| Payments      | Stripe (Checkout + idempotent webhooks), toggleable           |
-| Email         | Nodemailer → Mailhog in dev                                   |
-| Dates         | `date-fns` + `date-fns-tz`                                    |
-| Tooling       | pnpm workspaces + Turborepo, TypeScript, Vitest, Playwright   |
+| Layer         | Choice                                                           |
+| ------------- | ---------------------------------------------------------------- |
+| Frontend      | Next.js 16 (App Router), React 19, Auth.js v5 (credentials, JWT) |
+| Backend       | NestJS 11 (REST)                                                 |
+| Worker        | BullMQ (reminders, pending-booking expiry, heartbeat)            |
+| Database      | PostgreSQL 16 + Prisma 7                                         |
+| Cache / queue | Redis 7 (locks, BullMQ, worker heartbeat)                        |
+| Payments      | Stripe (Checkout + idempotent webhooks), toggleable              |
+| Email         | Nodemailer → Mailhog in dev                                      |
+| Dates         | `date-fns` + `date-fns-tz`                                       |
+| Tooling       | pnpm workspaces + Turborepo, TypeScript, Vitest, Playwright      |
 
 ## Monorepo layout
 
@@ -136,13 +143,13 @@ A host chose this product and will learn it. A guest did not: they were sent a l
 may barely know, and are being asked for a date, a name and an email, often on a phone, often in a
 hurry. The whole visual language follows from that guest.
 
-| | |
-|---|---|
-| **Canvas** | `#fafaf8` warm off-white / `#101319` dark |
-| **Accent** | indigo `#4f46e5`, inverted to `#818cf8` in dark mode |
-| **Type** | [Fraunces](https://fonts.google.com/specimen/Fraunces) for headings, [Inter](https://fonts.google.com/specimen/Inter) for everything read or typed. No monospace, deliberately |
-| **Shape** | 10px radius, soft elevation instead of hairline borders |
-| **Case** | sentence case throughout |
+|            |                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Canvas** | `#fafaf8` warm off-white / `#101319` dark                                                                                                                                      |
+| **Accent** | indigo `#4f46e5`, inverted to `#818cf8` in dark mode                                                                                                                           |
+| **Type**   | [Fraunces](https://fonts.google.com/specimen/Fraunces) for headings, [Inter](https://fonts.google.com/specimen/Inter) for everything read or typed. No monospace, deliberately |
+| **Shape**  | 10px radius, soft elevation instead of hairline borders                                                                                                                        |
+| **Case**   | sentence case throughout                                                                                                                                                       |
 
 Four decisions worth naming:
 
@@ -157,7 +164,7 @@ day. `lib/month-grid.test.ts` builds the same month under four process timezones
 identical grid.
 
 **The timezone is never implicit.** It is on screen before any time is, and `todayIn()` resolves
-"today" in the *guest's* zone rather than UTC, so the highlighted cell is right at 23:00 in Sao Paulo.
+"today" in the _guest's_ zone rather than UTC, so the highlighted cell is right at 23:00 in Sao Paulo.
 
 **No monospace.** Mono reads as "developer tool". Times line up because Inter's tabular figures are
 switched on, not because the face is fixed-width.
@@ -169,7 +176,7 @@ fails the commit if any foreground/background pair drops below WCAG AA — 71 as
 schemes. It reads the stylesheet rather than a copy, because a contrast test that passes against a
 stale duplicate of the palette is worse than no test.
 
-It is the reason dark mode uses a *lighter* indigo: `#4f46e5` on `#101319` measures 2.96:1, under the
+It is the reason dark mode uses a _lighter_ indigo: `#4f46e5` on `#101319` measures 2.96:1, under the
 3:1 WCAG 1.4.11 asks of a control boundary.
 
 It also records something it cannot fix. In a dark scheme every state colour has to clear 4.5:1
@@ -192,7 +199,7 @@ Five lanes:
 pnpm test                                      # gate: unit tests (slot engine DST, payments, auth, worker, contrast, calendar)
 node scripts/env-contract.mjs                  # gate: turbo.json vs .env.example vs what the code reads
 ./scripts/dev-smoke.sh                         # boots `pnpm dev` and asserts the booking page renders API data
-pnpm --filter @booking/api test:integration    # concurrency: N racers, exactly 1 booking (needs DB+Redis)
+pnpm --filter @booking/api test:integration    # N racers, exactly 1 booking; Redis outages (needs DB+Redis and a built API)
 ./scripts/e2e.sh                               # Playwright: full host→guest flow + axe, boots the stack itself
 ./scripts/a11y-baseline.sh                     # records axe findings to a file instead of failing on them
 ```
@@ -247,13 +254,13 @@ CI (`.github/workflows/ci.yml`) runs every lane on every push.
 lot. This is not deployed anywhere; the images exist because a service that cannot start on its own
 has a design problem, and CI builds all three on every push to prove they still can.
 
-| Service    | Source                     | Notes                                                        |
-| ---------- | -------------------------- | ------------------------------------------------------------ |
-| web        | `infra/Dockerfile.web`     | Next.js standalone. `HOSTNAME=0.0.0.0` so it binds all interfaces, not just the loopback. |
-| api        | `infra/Dockerfile.api`     | `PORT=4000` to match the port the app listens on. `prisma migrate deploy` runs before it serves. |
-| worker     | `infra/Dockerfile.worker`  | BullMQ consumer; exposes no port. Its liveness is the Redis heartbeat `/health` reads. |
-| Postgres   | `postgres:16-alpine`       | Named volume. `DATABASE_URL` for api + worker.                |
-| Redis      | `redis:7-alpine`           | Named volume. `REDIS_URL` for api + worker.                   |
+| Service  | Source                    | Notes                                                                                            |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------------------ |
+| web      | `infra/Dockerfile.web`    | Next.js standalone. `HOSTNAME=0.0.0.0` so it binds all interfaces, not just the loopback.        |
+| api      | `infra/Dockerfile.api`    | `PORT=4000` to match the port the app listens on. `prisma migrate deploy` runs before it serves. |
+| worker   | `infra/Dockerfile.worker` | BullMQ consumer; exposes no port. Its liveness is the Redis heartbeat `/health` reads.           |
+| Postgres | `postgres:16-alpine`      | Named volume. `DATABASE_URL` for api + worker.                                                   |
+| Redis    | `redis:7-alpine`          | Named volume. `REDIS_URL` for api + worker.                                                      |
 
 - api, worker and web share one `AUTH_SECRET` (the HS256 service-token contract). A mismatch is a
   total auth outage that presents as every request returning 401, so it is worth checking first.

@@ -12,7 +12,7 @@ test.describe('account-creation hardening', () => {
     // auto-login in the booking flow.
     const burstIp = '203.0.113.7';
     const statuses: number[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const res = await request.post(`${API_URL}/auth/login`, {
         data: { email: 'nobody@example.com', password: 'WrongPass123' },
         headers: { 'x-forwarded-for': burstIp },

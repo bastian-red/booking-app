@@ -1,6 +1,7 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { randomUUID } from 'node:crypto';
+import { closeRedis } from './close-redis';
 
 /** Lua: delete the key only if it still holds our token (safe release). */
 const RELEASE_SCRIPT = `
@@ -12,21 +13,33 @@ end`;
 
 export const WORKER_HEARTBEAT_KEY = 'worker:heartbeat';
 
+/**
+ * A command that cannot be answered fails, and soon. ioredis would keep it until Redis comes
+ * back, and the rate limiter runs one before every request: with Redis away every page waited,
+ * the ones that need only Postgres included. (BullMQ asks for the opposite in a worker, which
+ * has a connection of its own.)
+ */
+const FAIL_FAST = {
+  enableOfflineQueue: false,
+  // Not sent again later either: by then the caller has been told that it failed.
+  autoResendUnfulfilledCommands: false,
+  connectTimeout: 2_000,
+  // For a Redis that holds the connection open and says nothing.
+  commandTimeout: 1_000,
+};
+
 @Injectable()
-export class RedisService implements OnModuleDestroy {
+export class RedisService implements OnApplicationShutdown {
   readonly client: Redis;
 
   constructor(url: string) {
-    // maxRetriesPerRequest: null keeps ioredis compatible with BullMQ semantics
-    // and avoids throwing on transient reconnects.
-    this.client = new Redis(url, { maxRetriesPerRequest: null });
+    this.client = new Redis(url, FAIL_FAST);
+    // Without a listener an emitted 'error' takes the process down. ioredis keeps
+    // reconnecting by itself, and /health is what reports the outage.
+    this.client.on('error', () => undefined);
   }
 
   async ping(): Promise<boolean> {
-    // With maxRetriesPerRequest:null a command issued while disconnected sits in
-    // the offline queue forever, which would hang /health. Only ping when the
-    // connection is actually ready so a down Redis fails fast.
-    if (this.client.status !== 'ready') return false;
     try {
       return (await this.client.ping()) === 'PONG';
     } catch {
@@ -45,18 +58,19 @@ export class RedisService implements OnModuleDestroy {
     return res === 'OK' ? token : null;
   }
 
+  /** A lock that cannot be released runs out by itself, and the work it covered is done. */
   async releaseLock(key: string, token: string): Promise<void> {
-    await this.client.eval(RELEASE_SCRIPT, 1, key, token);
+    await this.client.eval(RELEASE_SCRIPT, 1, key, token).catch(() => undefined);
   }
 
   /** Read the worker heartbeat timestamp (ms epoch), or null if absent/down. */
   async workerHeartbeat(): Promise<number | null> {
-    if (this.client.status !== 'ready') return null;
-    const v = await this.client.get(WORKER_HEARTBEAT_KEY);
+    const v = await this.client.get(WORKER_HEARTBEAT_KEY).catch(() => null);
     return v ? Number(v) : null;
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.client.quit();
+  /** Not `onModuleDestroy`: that runs while requests are still being answered. */
+  async onApplicationShutdown(): Promise<void> {
+    await closeRedis(this.client);
   }
 }
