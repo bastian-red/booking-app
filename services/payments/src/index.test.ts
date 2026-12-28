@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type Stripe from 'stripe';
-import { parseWebhookEvent, paymentsConfigFromEnv, createPaymentsService } from './index';
+import {
+  isAlreadyRefunded,
+  parseWebhookEvent,
+  paymentsConfigFromEnv,
+  createPaymentsService,
+} from './index';
 
 function fakeCheckoutEvent(overrides: Partial<Stripe.Checkout.Session> = {}): Stripe.Event {
   return {
@@ -52,7 +57,11 @@ describe('parseWebhookEvent', () => {
   });
 
   it('ignores unrelated event types', () => {
-    const evt = { id: 'evt_x', type: 'customer.created', data: { object: {} } } as unknown as Stripe.Event;
+    const evt = {
+      id: 'evt_x',
+      type: 'customer.created',
+      data: { object: {} },
+    } as unknown as Stripe.Event;
     const parsed = parseWebhookEvent(evt);
     expect(parsed.isPaymentComplete).toBe(false);
     expect(parsed.bookingId).toBeUndefined();
@@ -74,5 +83,19 @@ describe('createPaymentsService (disabled)', () => {
         cancelUrl: 'http://x/c',
       }),
     ).rejects.toThrow(/disabled/);
+  });
+});
+
+describe('refunds', () => {
+  it('knows a payment that was already sent back from any other failure', () => {
+    expect(isAlreadyRefunded({ code: 'charge_already_refunded' })).toBe(true);
+    expect(isAlreadyRefunded({ code: 'api_connection_error' })).toBe(false);
+    expect(isAlreadyRefunded(null)).toBe(false);
+  });
+
+  it('never pretends to refund while payments are off', async () => {
+    await expect(createPaymentsService({ enabled: false }).refund('pi_1')).rejects.toThrow(
+      'cannot refund',
+    );
   });
 });

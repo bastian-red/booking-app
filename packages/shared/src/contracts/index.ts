@@ -81,9 +81,24 @@ export const availabilityRuleSchema = z
   .refine((r) => r.endMinute > r.startMinute, 'endMinute must be after startMinute');
 export type AvailabilityRuleInput = z.infer<typeof availabilityRuleSchema>;
 
+/** The first day whose hours overlap, or null. Hours that touch (9-12, 12-17) do not. */
+export function overlappingDay(rules: AvailabilityRuleInput[]): number | null {
+  const sorted = [...rules].sort(
+    (a, b) => a.dayOfWeek - b.dayOfWeek || a.startMinute - b.startMinute,
+  );
+  const second = sorted.find((rule, index) => {
+    const first = sorted[index - 1];
+    return first?.dayOfWeek === rule.dayOfWeek && rule.startMinute < first.endMinute;
+  });
+  return second?.dayOfWeek ?? null;
+}
+
 export const setAvailabilitySchema = z.object({
   timezone: timezoneSchema,
-  rules: z.array(availabilityRuleSchema).max(50),
+  rules: z
+    .array(availabilityRuleSchema)
+    .max(50)
+    .refine((rules) => overlappingDay(rules) === null, 'Two of the hours on one day overlap'),
 });
 export type SetAvailabilityInput = z.infer<typeof setAvailabilitySchema>;
 
@@ -112,6 +127,12 @@ export const createBookingSchema = z.object({
 });
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 
+/** A guest who lost the link: the links go to the address, never to the page. */
+export const bookingLookupSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address'),
+});
+export type BookingLookupInput = z.infer<typeof bookingLookupSchema>;
+
 export interface BookingDto {
   id: string;
   status: BookingStatus;
@@ -125,6 +146,8 @@ export interface BookingDto {
   guestTimezone: string;
   priceCents: number;
   currency: string;
+  /** Money was taken. On a cancelled booking it has been sent back. */
+  paid: boolean;
   /** Present when payment is required: redirect the guest here. */
   checkoutUrl?: string;
 }

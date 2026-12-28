@@ -35,6 +35,7 @@ export interface Booking {
   guestTimezone: string;
   priceCents: number;
   currency: string;
+  paid: boolean;
   checkoutUrl?: string;
 }
 

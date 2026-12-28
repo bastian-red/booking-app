@@ -1,9 +1,9 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useFormStatus } from 'react-dom';
 import { keepFields } from '../lib/submit-form';
-import { DAYS, minutesToHHMM, type Availability } from '../lib/types';
+import { DAYS, hhmmToMinutes, minutesToHHMM, type Availability } from '../lib/types';
 import { saveAvailability, type FormState } from '../app/dashboard/actions';
 
 function Submit() {
@@ -24,6 +24,9 @@ function Submit() {
  * to read seven checkboxes to see their own week. The row now takes an `on`
  * class, which is the difference between reading a form and reading a schedule.
  *
+ * A day can have several hours, for a lunch break or split shifts. The API refuses hours that
+ * overlap, and the action names the day.
+ *
  * The time inputs carry an `aria-label`. They had none: `<input type="time">`
  * with a bare `name` is an unlabelled control, and the axe baseline found all
  * fourteen of them on this one screen (28 nodes across both colour schemes,
@@ -33,10 +36,26 @@ function Submit() {
  */
 export function AvailabilityEditor({ initial }: { initial: Availability }) {
   const [state, formAction] = useActionState<FormState, FormData>(saveAvailability, undefined);
-  const byDay = new Map(initial.rules.map((r) => [r.dayOfWeek, r]));
   const [enabled, setEnabled] = useState<boolean[]>(() =>
-    DAYS.map((_, day) => byDay.has(day)),
+    DAYS.map((_, day) => initial.rules.some((r) => r.dayOfWeek === day)),
   );
+  const [hours, setHours] = useState<Hours[][]>(() =>
+    DAYS.map((_, day) => {
+      const saved = initial.rules.filter((r) => r.dayOfWeek === day);
+      return (saved.length > 0 ? saved : [{ startMinute: 9 * 60, endMinute: 17 * 60 }]).map(
+        (r, key) => ({
+          key,
+          start: minutesToHHMM(r.startMinute),
+          end: minutesToHHMM(r.endMinute),
+        }),
+      );
+    }),
+  );
+  const changeDay = (day: number, change: (list: Hours[]) => Hours[]) => {
+    setHours((prev) => prev.map((list, i) => (i === day ? change(list) : list)));
+    setEdited(true);
+  };
+  const addRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Filled after mount: the browser and the server can know different lists, and a list
   // that differs between them breaks hydration.
   const [zones, setZones] = useState<string[]>([]);
@@ -46,11 +65,7 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
 
   return (
     <div className="card" style={{ maxWidth: 620 }}>
-      <form
-        action={formAction}
-        onSubmit={keepFields(formAction)}
-        onChange={() => setEdited(true)}
-      >
+      <form action={formAction} onSubmit={keepFields(formAction)} onChange={() => setEdited(true)}>
         <label htmlFor="timezone">Your timezone</label>
         <input
           id="timezone"
@@ -72,9 +87,7 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
           Weekly hours below are in this timezone. Guests always see their own.
         </span>
 
-        <fieldset
-          style={{ border: 0, padding: 0, margin: 'var(--s-6) 0 0', minInlineSize: 0 }}
-        >
+        <fieldset style={{ border: 0, padding: 0, margin: 'var(--s-6) 0 0', minInlineSize: 0 }}>
           <legend className="muted small" style={{ padding: 0, marginBottom: 'var(--s-3)' }}>
             Weekly hours
           </legend>
@@ -87,9 +100,7 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
                     name={`enabled-${day}`}
                     checked={enabled[day]}
                     onChange={(e) =>
-                      setEnabled((prev) =>
-                        prev.map((v, i) => (i === day ? e.target.checked : v)),
-                      )
+                      setEnabled((prev) => prev.map((v, i) => (i === day ? e.target.checked : v)))
                     }
                   />
                   {label}
@@ -98,22 +109,64 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
                     skips a day whose checkbox is off, so these values are never
                     read — and a disabled control is honestly unavailable, where
                     a 55%-opacity live control is just hard to read. */}
-                <div className="avail-times">
-                  <input
-                    type="time"
-                    name={`start-${day}`}
-                    aria-label={`${label} start time`}
-                    disabled={!enabled[day]}
-                    defaultValue={minutesToHHMM(rule(byDay, day)?.startMinute ?? 9 * 60)}
-                  />
-                  <span aria-hidden="true">to</span>
-                  <input
-                    type="time"
-                    name={`end-${day}`}
-                    aria-label={`${label} end time`}
-                    disabled={!enabled[day]}
-                    defaultValue={minutesToHHMM(rule(byDay, day)?.endMinute ?? 17 * 60)}
-                  />
+                <div className="avail-hours">
+                  {hours[day]!.map((h, index) => {
+                    // "Mon start time", "Mon start time 2": what a screen reader tells apart.
+                    const nth = index === 0 ? '' : ` ${index + 1}`;
+                    const set = (part: 'start' | 'end') => (e: ChangeEvent<HTMLInputElement>) =>
+                      changeDay(day, (list) =>
+                        list.map((x) => (x.key === h.key ? { ...x, [part]: e.target.value } : x)),
+                      );
+                    return (
+                      <div className="avail-times" key={h.key}>
+                        <input
+                          type="time"
+                          name={`start-${day}`}
+                          aria-label={`${label} start time${nth}`}
+                          disabled={!enabled[day]}
+                          value={h.start}
+                          onChange={set('start')}
+                        />
+                        <span aria-hidden="true">to</span>
+                        <input
+                          type="time"
+                          name={`end-${day}`}
+                          aria-label={`${label} end time${nth}`}
+                          disabled={!enabled[day]}
+                          value={h.end}
+                          onChange={set('end')}
+                        />
+                        {index > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-quiet"
+                            aria-label={`Remove ${label} ${h.start} to ${h.end}`}
+                            onClick={() => {
+                              changeDay(day, (list) => list.filter((x) => x.key !== h.key));
+                              // The button just pressed is gone, and focus goes with it.
+                              addRefs.current[day]?.focus();
+                            }}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {enabled[day] && (
+                    <button
+                      ref={(button) => {
+                        addRefs.current[day] = button;
+                      }}
+                      type="button"
+                      className="btn btn-quiet"
+                      aria-label={`Add hours on ${label}`}
+                      disabled={nextHours(hours[day]!) === null}
+                      onClick={() => changeDay(day, (list) => [...list, nextHours(list)!])}
+                    >
+                      Add hours
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -136,6 +189,19 @@ export function AvailabilityEditor({ initial }: { initial: Availability }) {
   );
 }
 
-function rule(byDay: Map<number, Availability['rules'][number]>, day: number) {
-  return byDay.get(day);
+interface Hours {
+  key: number;
+  start: string;
+  end: string;
+}
+
+/** An hour's break after the last hours of the day, then one more hour. Null when none fits. */
+function nextHours(list: Hours[]): Hours | null {
+  const lastEnd = Math.max(...list.map((h) => hhmmToMinutes(h.end)));
+  if (!(lastEnd + 120 < 24 * 60)) return null;
+  return {
+    key: Math.max(...list.map((h) => h.key)) + 1,
+    start: minutesToHHMM(lastEnd + 60),
+    end: minutesToHHMM(lastEnd + 120),
+  };
 }

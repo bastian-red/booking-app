@@ -43,7 +43,14 @@ const clock = (startInGuestTz: string): string => startInGuestTz.slice(11, 16);
  */
 export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
   const router = useRouter();
-  const [tz] = useState(guestTimezone);
+  const [tz, setTz] = useState(guestTimezone);
+  // The zone the times on screen are in: the one chosen, except while its times load.
+  const [shownTz, setShownTz] = useState(tz);
+  const changing = shownTz !== tz;
+  const [zones] = useState(() =>
+    [...new Set([tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].sort(),
+  );
+  const latest = useRef(0);
   const [slots, setSlots] = useState<SlotDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -58,6 +65,8 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
   const detailsRef = useRef<HTMLFormElement>(null);
 
   const loadSlots = useCallback(async () => {
+    // Two zones picked quickly: the first answer may arrive last, and must not win.
+    const request = ++latest.current;
     const from = new Date().toISOString();
     const to = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     const url = `${PUBLIC_API_BASE_URL}/public/event-types/${eventTypeId}/slots?from=${encodeURIComponent(
@@ -66,13 +75,16 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(String(res.status));
-      setSlots((await res.json()) as SlotDto[]);
+      const loaded = (await res.json()) as SlotDto[];
+      if (request !== latest.current) return;
+      setSlots(loaded);
+      setShownTz(tz);
       setLoadError(false);
     } catch {
+      if (request !== latest.current) return;
       setLoadError(true);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [eventTypeId, tz]);
 
   useEffect(() => {
@@ -107,6 +119,31 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
   }, [dates]);
 
   /**
+   * Another clock, the same times. A time already picked stays picked, on whatever day it
+   * falls there. One that somebody else took meanwhile is let go of out loud: the form would
+   * go on offering it, with the old clock's hour under the new clock's name.
+   */
+  function changeZone(zone: string) {
+    setTz(zone);
+    setSelectedDate(null);
+    setMonth(null);
+  }
+  useEffect(() => {
+    if (!selected) return;
+    const same = slots.find((s) => s.startUtc === selected.startUtc);
+    if (same === selected) return;
+    if (!same) {
+      setSelected(null);
+      setRefusal('That time was just taken. Pick another time. Your name and email are kept.');
+      return;
+    }
+    const day = same.startInGuestTz.slice(0, 10);
+    setSelected(same);
+    setSelectedDate(day);
+    setMonth(monthOf(day));
+  }, [slots, selected]);
+
+  /**
    * Which months are reachable.
    *
    * The API only returns 30 days, so paging past the last month with slots
@@ -128,7 +165,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
       startUtc: selected.startUtc,
       guestName: name,
       guestEmail: email,
-      guestTimezone: tz,
+      guestTimezone: shownTz,
     });
     if (!result.ok) {
       setSubmitting(false);
@@ -187,7 +224,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
   // In the guest's zone, not UTC. The day keys in `byDate` are the guest's, so
   // comparing them against a UTC "today" marks the wrong cell for anyone west
   // of Greenwich late in the evening.
-  const today = todayIn(tz);
+  const today = todayIn(shownTz);
 
   return (
     <div className="booking-layout">
@@ -234,7 +271,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
                 key={day}
                 className={`cal-day${day === today ? ' today' : ''}`}
                 aria-pressed={isSelected}
-                disabled={count === 0}
+                disabled={count === 0 || changing}
                 // Colour and a dot are not enough on their own. The name spells
                 // out the date and what is on it, so the grid is usable with
                 // the screen off.
@@ -263,9 +300,16 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
 
         {/* The one fact this product can get wrong in a way that wastes
             someone's morning. It is on screen before any time is. */}
-        <p className="tz-chip">
-          Times in <strong>{tz}</strong>
-        </p>
+        <div>
+          <label htmlFor="zone">Times in</label>
+          <select id="zone" value={tz} onChange={(e) => changeZone(e.target.value)}>
+            {zones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {refusal && (
           <p className="notice refusal" role="alert">
@@ -273,7 +317,11 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
           </p>
         )}
 
-        {daySlots.length === 0 && <p className="muted small">No times left on this day.</p>}
+        <p className="muted small" role="status">
+          {changing
+            ? 'Loading times…'
+            : selectedDate && daySlots.length === 0 && 'No times left on this day.'}
+        </p>
         <div className="slots" role="group" aria-label="Available times">
           {daySlots.map((s) => (
             <button
@@ -297,7 +345,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
             <h3>Your details</h3>
             <p className="small">
               {dayLabel(selected.startInGuestTz.slice(0, 10))} at{' '}
-              <strong className="tabular">{clock(selected.startInGuestTz)}</strong>, {tz} time
+              <strong className="tabular">{clock(selected.startInGuestTz)}</strong>, {shownTz} time
             </p>
             <label htmlFor="name">Name</label>
             <input
@@ -325,7 +373,7 @@ export function SlotPicker({ eventTypeId }: { eventTypeId: string }) {
                 type="submit"
                 className="btn btn-primary"
                 style={{ width: '100%' }}
-                disabled={submitting}
+                disabled={submitting || changing}
               >
                 {submitting ? 'Booking…' : `Confirm ${clock(selected.startInGuestTz)}`}
               </button>

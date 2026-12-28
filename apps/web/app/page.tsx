@@ -23,6 +23,9 @@ export default function Home() {
               Log in
             </Link>
           </div>
+          <p className="muted small" style={{ marginTop: 'var(--s-4)' }}>
+            Booked a time with somebody? <Link href="/booking">Find your booking</Link>.
+          </p>
         </section>
 
         <div className="grid">

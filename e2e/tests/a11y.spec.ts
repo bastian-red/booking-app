@@ -49,6 +49,7 @@ const PUBLIC_ROUTES: RouteCase[] = [
   { name: 'home (anonymous)', path: '/' },
   { name: 'login', path: '/login' },
   { name: 'dead booking link', path: '/book/no-such-event' },
+  { name: 'find a booking', path: '/booking' },
   { name: 'signup', path: '/signup' },
   {
     name: 'signup with a weak password',

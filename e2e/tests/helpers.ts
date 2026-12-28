@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { join } from 'node:path';
 
 /**
@@ -46,4 +46,38 @@ export async function firstBookingLink(page: Page): Promise<string> {
   const href = await link.getAttribute('href');
   if (!href) throw new Error('no booking link on the dashboard — is the DB seeded?');
   return href;
+}
+
+export const API_URL = process.env.API_BASE_URL ?? 'http://localhost:4000';
+export const GUEST_ZONE = 'Europe/Madrid';
+
+export interface Slot {
+  startUtc: string;
+  startInGuestTz: string;
+}
+
+export async function openSlots(request: APIRequestContext, eventTypeId: string): Promise<Slot[]> {
+  const query = new URLSearchParams({
+    from: new Date().toISOString(),
+    to: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    tz: GUEST_ZONE,
+  });
+  const res = await request.get(`${API_URL}/public/event-types/${eventTypeId}/slots?${query}`);
+  expect(res.ok()).toBe(true);
+  return (await res.json()) as Slot[];
+}
+
+/** Open the calendar on the day of a slot, in the next month if that is where it is. */
+export async function showDay(page: Page, slot: Slot) {
+  const day = slot.startInGuestTz.slice(0, 10);
+  const label = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+  const button = page.getByRole('button', { name: new RegExp(`^${label}, \\d+ times? available`) });
+  await expect(page.locator('button.slot').first()).toBeVisible({ timeout: 15_000 });
+  if (!(await button.isVisible())) await page.getByRole('button', { name: 'Next month' }).click();
+  await button.click();
 }

@@ -65,6 +65,11 @@ flowchart LR
   server, so it signs the visitor's address (`packages/shared/src/server/client-address.ts`);
   anybody can write `x-forwarded-for`. Ten sign-ins a minute per visitor, and twenty in fifteen
   minutes per account from any address. Past that the account waits, and is never locked.
+- **Cancelling** (`BookingsService.cancel`): the link in the email is the guest's key to their
+  booking, so it is long and random and only ever sent to their address. Cancelling a paid booking
+  refunds it first and changes nothing if Stripe says no; a payment that arrives after the booking
+  was cancelled is sent back. A guest who lost the link asks for it at `/booking`, which answers the
+  same whether or not the address has bookings, and writes to one address at most every ten minutes.
 - **Slot engine** (`packages/shared/src/slots/engine.ts`): pure, deterministic, unit-tested against DST
   spring-forward and fall-back transitions.
 

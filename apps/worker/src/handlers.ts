@@ -15,7 +15,8 @@ type BookingWithRelations = {
   startUtc: Date;
   status: string;
   eventType: { title: string; durationMinutes: number };
-  host: { name: string };
+  stripePaymentIntentId: string | null;
+  host: { name: string; email: string; timezone: string };
 };
 
 function toEmailData(b: BookingWithRelations, appBaseUrl: string): BookingEmailData {
@@ -40,7 +41,10 @@ function loadBooking(deps: WorkerDeps, id: string) {
 }
 
 /** Send the confirmation email for a booking. */
-export async function handleConfirmation(deps: WorkerDeps, bookingId: string): Promise<'sent' | 'skipped'> {
+export async function handleConfirmation(
+  deps: WorkerDeps,
+  bookingId: string,
+): Promise<'sent' | 'skipped'> {
   const booking = await loadBooking(deps, bookingId);
   if (!booking || booking.status === 'CANCELLED') return 'skipped';
   await deps.notifications.sendConfirmation(toEmailData(booking, deps.appBaseUrl));
@@ -48,7 +52,10 @@ export async function handleConfirmation(deps: WorkerDeps, bookingId: string): P
 }
 
 /** Send the reminder email if the booking is still confirmed; record it. */
-export async function handleReminder(deps: WorkerDeps, bookingId: string): Promise<'sent' | 'skipped'> {
+export async function handleReminder(
+  deps: WorkerDeps,
+  bookingId: string,
+): Promise<'sent' | 'skipped'> {
   const booking = await loadBooking(deps, bookingId);
   if (!booking || booking.status !== 'CONFIRMED') return 'skipped';
   await deps.notifications.sendReminder(toEmailData(booking, deps.appBaseUrl));
@@ -59,12 +66,56 @@ export async function handleReminder(deps: WorkerDeps, bookingId: string): Promi
   return 'sent';
 }
 
+/** Tell one side that the guest cancelled. */
+export async function handleCancelled(
+  deps: WorkerDeps,
+  bookingId: string,
+  to: 'guest' | 'host',
+): Promise<'sent' | 'skipped'> {
+  const booking = await loadBooking(deps, bookingId);
+  if (!booking || booking.status !== 'CANCELLED') return 'skipped';
+  const data = {
+    ...toEmailData(booking, deps.appBaseUrl),
+    hostEmail: booking.host.email,
+    hostTimezone: booking.host.timezone,
+    refunded: booking.stripePaymentIntentId !== null,
+  };
+  await deps.notifications.sendCancelled(data, to);
+  return 'sent';
+}
+
+/** Send an address the links of its coming bookings. Without any it hears nothing. */
+export async function handleLookup(deps: WorkerDeps, email: string): Promise<'sent' | 'skipped'> {
+  const bookings = (await deps.prisma.booking.findMany({
+    where: {
+      guestEmail: { equals: email, mode: 'insensitive' },
+      status: { not: 'CANCELLED' },
+      endUtc: { gt: new Date() },
+    },
+    orderBy: { startUtc: 'asc' },
+    take: 20,
+    include: { eventType: true, host: true },
+  })) as unknown as BookingWithRelations[];
+  const [first] = bookings;
+  if (!first) return 'skipped';
+  // To the address on the booking, not the one typed into a public form.
+  await deps.notifications.sendBookingLinks(
+    first.guestEmail,
+    bookings.map((booking) => toEmailData(booking, deps.appBaseUrl)),
+  );
+  return 'sent';
+}
+
 /** Cancel a booking that is still awaiting payment, freeing its slot. */
-export async function handleExpire(deps: WorkerDeps, bookingId: string): Promise<'cancelled' | 'skipped'> {
+export async function handleExpire(
+  deps: WorkerDeps,
+  bookingId: string,
+): Promise<'cancelled' | 'skipped'> {
   const booking = await deps.prisma.booking.findUnique({ where: { id: bookingId } });
   if (!booking || booking.status !== 'PENDING_PAYMENT') return 'skipped';
+  // Still pending at the write too: a payment can arrive between the two.
   await deps.prisma.booking.update({
-    where: { id: bookingId },
+    where: { id: bookingId, status: 'PENDING_PAYMENT' },
     data: { status: 'CANCELLED', cancelledAt: new Date() },
   });
   return 'cancelled';

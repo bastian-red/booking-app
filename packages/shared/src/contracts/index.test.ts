@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bookingLookupSchema,
   createBookingSchema,
+  overlappingDay,
+  setAvailabilitySchema,
   eventTypeInputSchema,
   eventTypeUpdateSchema,
   signupSchema,
@@ -49,5 +52,32 @@ describe('names made only of spaces', () => {
 
   it('are trimmed when they hold something', () => {
     expect(createBookingSchema.parse({ ...booking, guestName: '  Ana ' }).guestName).toBe('Ana');
+  });
+});
+
+describe('several hours on one day', () => {
+  const hours = (dayOfWeek: number, startMinute: number, endMinute: number) => ({
+    dayOfWeek,
+    startMinute,
+    endMinute,
+  });
+
+  it('accepts hours that touch, and the same hours on two days', () => {
+    expect(
+      overlappingDay([hours(1, 720, 1020), hours(1, 540, 720), hours(2, 540, 720)]),
+    ).toBeNull();
+  });
+
+  it('names the day whose hours overlap, in whatever order they arrive', () => {
+    const rules = [hours(3, 600, 900), hours(1, 540, 720), hours(3, 540, 601)];
+    expect(overlappingDay(rules)).toBe(3);
+    expect(setAvailabilitySchema.safeParse({ timezone: 'UTC', rules }).success).toBe(false);
+  });
+});
+
+describe('bookingLookupSchema', () => {
+  it('trims an address and refuses what is not one', () => {
+    expect(bookingLookupSchema.parse({ email: ' ana@example.com ' }).email).toBe('ana@example.com');
+    expect(bookingLookupSchema.safeParse({ email: 'ana' }).success).toBe(false);
   });
 });

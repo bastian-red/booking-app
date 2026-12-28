@@ -24,8 +24,9 @@ async function parse<T>(res: Response): Promise<T> {
     }
     throw new ApiError(res.status, message);
   }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  // Some answers say all they have to with the status: 204, and the 202 of a lookup.
+  const body = await res.text();
+  return (body === '' ? undefined : JSON.parse(body)) as T;
 }
 
 /** Authenticated server-side call as the current host. */

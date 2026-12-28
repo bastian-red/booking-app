@@ -52,6 +52,7 @@ export class BookingsService {
       guestTimezone: booking.guestTimezone,
       priceCents: booking.priceCents,
       currency: booking.currency,
+      paid: booking.stripePaymentIntentId !== null,
       ...(checkoutUrl ? { checkoutUrl } : {}),
     };
   }
@@ -161,14 +162,70 @@ export class BookingsService {
    *
    * The emails are queued first. If that fails nothing has changed, and the gateway's next
    * delivery starts over; the other way round it would find the booking confirmed and stop.
+   *
+   * The checkout page outlives the hold on the time. A payment for a booking that was
+   * cancelled in between buys nothing, so it goes back.
    */
   async confirmPaid(bookingId: string, paymentIntentId?: string): Promise<void> {
     const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
-    if (!booking || booking.status !== 'PENDING_PAYMENT') return;
+    if (!booking) return;
+    if (booking.status === 'CANCELLED' && paymentIntentId) {
+      await this.payments.refund(paymentIntentId);
+      await this.prisma.booking.update({
+        where: { id: bookingId },
+        data: { stripePaymentIntentId: paymentIntentId },
+      });
+    }
+    if (booking.status !== 'PENDING_PAYMENT') return;
     await this.scheduleConfirmedNotifications(booking);
-    await this.prisma.booking.update({
-      where: { id: bookingId },
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id: bookingId, status: 'PENDING_PAYMENT' },
       data: { status: 'CONFIRMED', stripePaymentIntentId: paymentIntentId ?? null },
+    });
+    // Cancelled while this ran.
+    if (count === 0) await this.confirmPaid(bookingId, paymentIntentId);
+  }
+
+  /**
+   * Cancelled by whoever holds the booking's link, which is the guest.
+   *
+   * The refund goes first: if it fails nothing has changed and the guest can try again,
+   * where a cancelled booking with the money still taken would need a person to notice.
+   */
+  async cancel(id: string): Promise<BookingDto> {
+    const booking = await this.prisma.booking.findUnique({ where: { id } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.status === 'CANCELLED') return this.getById(id);
+    if (booking.startUtc.getTime() <= Date.now()) {
+      throw new ConflictException('This booking has already started, so it cannot be cancelled.');
+    }
+    if (booking.stripePaymentIntentId) {
+      await this.payments.refund(booking.stripePaymentIntentId).catch((error: Error) => {
+        console.error(`[api] refund for booking ${id} failed:`, error.message);
+        throw new ServiceUnavailableException(
+          'We could not send your payment back, so nothing was cancelled. Try again in a moment.',
+        );
+      });
+    }
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id, status: booking.status },
+      data: { status: 'CANCELLED', cancelledAt: new Date() },
+    });
+    // It was paid for, or cancelled, while this ran.
+    if (count === 0) return this.cancel(id);
+    if (booking.status === 'CONFIRMED') {
+      // The time is free again whatever happens to the emails.
+      await this.queue.enqueueCancelled(id).catch((error: Error) => {
+        console.error(`[api] no cancellation emails for booking ${id}:`, error.message);
+      });
+    }
+    return this.getById(id);
+  }
+
+  /** The answer never says whether the address has bookings: only its inbox does. */
+  async sendLinks(email: string): Promise<void> {
+    await this.queue.enqueueLookup(email).catch(() => {
+      throw new ServiceUnavailableException('We cannot send emails right now. Try again soon.');
     });
   }
 

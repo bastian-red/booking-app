@@ -2,7 +2,14 @@ import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { getPrisma } from '@booking/db';
 import { NotificationService, createChannelFromEnv } from '@booking/notifications';
-import { handleConfirmation, handleReminder, handleExpire, type WorkerDeps } from './handlers';
+import {
+  handleCancelled,
+  handleConfirmation,
+  handleExpire,
+  handleLookup,
+  handleReminder,
+  type WorkerDeps,
+} from './handlers';
 
 const BOOKING_QUEUE = 'bookings';
 const WORKER_HEARTBEAT_KEY = 'worker:heartbeat';
@@ -22,7 +29,7 @@ function main(): void {
   const worker = new Worker(
     BOOKING_QUEUE,
     async (job) => {
-      const { bookingId } = job.data as { bookingId: string };
+      const { bookingId, email } = job.data as { bookingId: string; email: string };
       switch (job.name) {
         case 'confirmation':
           return handleConfirmation(deps, bookingId);
@@ -30,6 +37,12 @@ function main(): void {
           return handleReminder(deps, bookingId);
         case 'expire':
           return handleExpire(deps, bookingId);
+        case 'cancelled-guest':
+          return handleCancelled(deps, bookingId, 'guest');
+        case 'cancelled-host':
+          return handleCancelled(deps, bookingId, 'host');
+        case 'lookup':
+          return handleLookup(deps, email);
         default:
           throw new Error(`Unknown job: ${job.name}`);
       }

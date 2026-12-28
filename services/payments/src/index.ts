@@ -72,9 +72,16 @@ export function parseWebhookEvent(event: Stripe.Event): ParsedWebhook {
   return base;
 }
 
+/** Stripe keeps an idempotency key for a day; after that a second request gets this instead. */
+export function isAlreadyRefunded(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'charge_already_refunded';
+}
+
 export interface PaymentsService {
   isEnabled(): boolean;
   createCheckoutSession(params: CheckoutParams): Promise<CheckoutResult>;
+  /** Send a payment back in full. Asking twice for one payment refunds it once. */
+  refund(paymentIntentId: string): Promise<void>;
   /** Verify the Stripe signature and return the normalized event. */
   handleWebhook(rawBody: Buffer | string, signature: string): ParsedWebhook;
 }
@@ -115,6 +122,20 @@ export function createPaymentsService(config: PaymentsConfig): PaymentsService {
         throw new Error('Stripe did not return a checkout URL.');
       }
       return { sessionId: session.id, url: session.url };
+    },
+
+    async refund(paymentIntentId: string): Promise<void> {
+      if (!stripe) {
+        throw new Error('Payments are disabled: cannot refund a payment.');
+      }
+      try {
+        await stripe.refunds.create(
+          { payment_intent: paymentIntentId },
+          { idempotencyKey: `refund-${paymentIntentId}` },
+        );
+      } catch (error) {
+        if (!isAlreadyRefunded(error)) throw error;
+      }
     },
 
     handleWebhook(rawBody: Buffer | string, signature: string): ParsedWebhook {

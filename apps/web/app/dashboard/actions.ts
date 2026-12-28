@@ -2,7 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { eventTypeInputSchema, setAvailabilitySchema, type EventTypeInput } from '@booking/shared';
+import {
+  eventTypeInputSchema,
+  overlappingDay,
+  setAvailabilitySchema,
+  type EventTypeInput,
+} from '@booking/shared';
 import { apiFetch, ApiError } from '@/lib/api';
 import { parsePrice } from '@/lib/price';
 import { DAYS, hhmmToMinutes } from '@/lib/types';
@@ -79,12 +84,19 @@ export async function saveAvailability(_prev: FormState, formData: FormData): Pr
   const rules: { dayOfWeek: number; startMinute: number; endMinute: number }[] = [];
   for (let day = 0; day < 7; day++) {
     if (formData.get(`enabled-${day}`) !== 'on') continue;
-    const start = hhmmToMinutes(String(formData.get(`start-${day}`) || '09:00'));
-    const end = hhmmToMinutes(String(formData.get(`end-${day}`) || '17:00'));
-    // Refused, not skipped: skipping saved the week without that day and said nothing.
-    if (end <= start)
-      return { error: `${DAYS[day]}: the end time has to be after the start time.` };
-    rules.push({ dayOfWeek: day, startMinute: start, endMinute: end });
+    const ends = formData.getAll(`end-${day}`);
+    for (const [index, from] of formData.getAll(`start-${day}`).entries()) {
+      const start = hhmmToMinutes(String(from || '09:00'));
+      const end = hhmmToMinutes(String(ends[index] || '17:00'));
+      // Refused, not skipped: skipping saved the week without that day and said nothing.
+      if (end <= start)
+        return { error: `${DAYS[day]}: the end time has to be after the start time.` };
+      rules.push({ dayOfWeek: day, startMinute: start, endMinute: end });
+    }
+  }
+  const overlap = overlappingDay(rules);
+  if (overlap !== null) {
+    return { error: `${DAYS[overlap]}: two of the hours overlap. Change one or remove it.` };
   }
   const parsed = setAvailabilitySchema.safeParse({ timezone, rules });
   if (!parsed.success) {

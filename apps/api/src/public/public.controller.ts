@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
+  bookingLookupSchema,
   createBookingSchema,
   slotsQuerySchema,
   type BookingDto,
+  type BookingLookupInput,
   type CreateBookingInput,
   type SlotDto,
   type SlotsQuery,
@@ -47,6 +49,21 @@ export class PublicController {
     @Body(new ZodValidationPipe(createBookingSchema)) body: CreateBookingInput,
   ): Promise<BookingDto> {
     return this.bookings.create(body);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(202)
+  @Post('bookings/lookup')
+  lookupBookings(
+    @Body(new ZodValidationPipe(bookingLookupSchema)) body: BookingLookupInput,
+  ): Promise<void> {
+    return this.bookings.sendLinks(body.email);
+  }
+
+  @HttpCode(200)
+  @Post('bookings/:id/cancel')
+  cancelBooking(@Param('id') id: string): Promise<BookingDto> {
+    return this.bookings.cancel(id);
   }
 
   @Throttle(PAGE_RATE_LIMIT)

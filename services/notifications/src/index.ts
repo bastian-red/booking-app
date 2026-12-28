@@ -78,9 +78,7 @@ export function createLogChannel(
  * real host (dev points it at Mailhog, prod at a real relay) mail is sent over
  * SMTP; otherwise messages are logged so the app runs without a mail server.
  */
-export function createChannelFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
-): NotificationChannel {
+export function createChannelFromEnv(env: NodeJS.ProcessEnv = process.env): NotificationChannel {
   if (env.SMTP_HOST && env.SMTP_HOST.trim() !== '') {
     return createSmtpChannel(smtpConfigFromEnv(env));
   }
@@ -131,7 +129,7 @@ export function renderConfirmation(data: BookingEmailData): EmailMessage {
     `When: ${when}`,
     `Duration: ${data.durationMinutes} minutes`,
     ``,
-    `View your booking: ${bookingUrl}`,
+    `View or cancel your booking: ${bookingUrl}`,
   ].join('\n');
   const html = `
     <h2>Booking confirmed</h2>
@@ -142,7 +140,7 @@ export function renderConfirmation(data: BookingEmailData): EmailMessage {
       <li><strong>When:</strong> ${when}</li>
       <li><strong>Duration:</strong> ${data.durationMinutes} minutes</li>
     </ul>
-    <p><a href="${bookingUrl}">View your booking</a></p>
+    <p><a href="${bookingUrl}">View or cancel your booking</a></p>
   `.trim();
   return { to: data.guestEmail, subject, html, text };
 }
@@ -150,6 +148,7 @@ export function renderConfirmation(data: BookingEmailData): EmailMessage {
 /** Pure: renders the reminder email. */
 export function renderReminder(data: BookingEmailData): EmailMessage {
   const when = prettyTime(data.startUtc, data.guestTimezone);
+  const bookingUrl = `${data.appBaseUrl}/booking/${data.bookingId}`;
   const subject = `Reminder: ${data.eventTitle} at ${formatInTimeZone(
     data.startUtc,
     data.guestTimezone,
@@ -162,6 +161,8 @@ export function renderReminder(data: BookingEmailData): EmailMessage {
     ``,
     `Event: ${data.eventTitle}`,
     `When: ${when}`,
+    ``,
+    `Cannot make it? Cancel here: ${bookingUrl}`,
   ].join('\n');
   const html = `
     <h2>Upcoming booking reminder</h2>
@@ -171,8 +172,69 @@ export function renderReminder(data: BookingEmailData): EmailMessage {
       <li><strong>Event:</strong> ${escapeHtml(data.eventTitle)}</li>
       <li><strong>When:</strong> ${when}</li>
     </ul>
+    <p>Cannot make it? <a href="${bookingUrl}">Cancel your booking</a></p>
   `.trim();
   return { to: data.guestEmail, subject, html, text };
+}
+
+/** Pure: tells the guest, or the host on the host's own clock, that the guest cancelled. */
+export function renderCancelled(
+  data: BookingEmailData & { hostEmail: string; hostTimezone: string; refunded: boolean },
+  to: 'guest' | 'host',
+): EmailMessage {
+  const toHost = to === 'host';
+  const zone = toHost ? data.hostTimezone : data.guestTimezone;
+  const when = prettyTime(data.startUtc, zone);
+  const name = toHost ? data.hostName : data.guestName;
+  const what = toHost
+    ? `${data.guestName} (${data.guestEmail}) cancelled their booking. The time is open again.`
+    : `Your booking with ${data.hostName} is cancelled.`;
+  const refund = toHost
+    ? 'Their payment is being sent back in full.'
+    : 'Your payment is being sent back in full. Your bank may take a few days to show it.';
+  const lines = [what, ...(data.refunded ? [refund] : [])];
+  return {
+    to: toHost ? data.hostEmail : data.guestEmail,
+    subject: `Cancelled: ${data.eventTitle} on ${formatInTimeZone(data.startUtc, zone, 'dd MMM')}`,
+    text: [`Hi ${name},`, ``, ...lines, ``, `Event: ${data.eventTitle}`, `When: ${when}`].join(
+      '\n',
+    ),
+    html: `
+    <h2>Booking cancelled</h2>
+    <p>Hi ${escapeHtml(name)},</p>
+    ${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n    ')}
+    <ul>
+      <li><strong>Event:</strong> ${escapeHtml(data.eventTitle)}</li>
+      <li><strong>When:</strong> ${when}</li>
+    </ul>
+  `.trim(),
+  };
+}
+
+/** Pure: the links of somebody's coming bookings, soonest first. */
+export function renderBookingLinks(to: string, bookings: BookingEmailData[]): EmailMessage {
+  const rows = bookings.map((b) => ({
+    what: `${b.eventTitle} with ${b.hostName}, ${prettyTime(b.startUtc, b.guestTimezone)}`,
+    url: `${b.appBaseUrl}/booking/${b.bookingId}`,
+  }));
+  return {
+    to,
+    subject: rows.length === 1 ? 'Your coming booking' : `Your ${rows.length} coming bookings`,
+    text: [
+      `Open a booking to see it or cancel it.`,
+      ...rows.flatMap(({ what, url }) => [``, what, url]),
+      ``,
+      `You did not ask for this? Nothing has changed, and you can ignore it.`,
+    ].join('\n'),
+    html: `
+    <h2>Your coming bookings</h2>
+    <p>Open a booking to see it or cancel it.</p>
+    <ul>
+      ${rows.map(({ what, url }) => `<li><a href="${url}">${escapeHtml(what)}</a></li>`).join('\n      ')}
+    </ul>
+    <p>You did not ask for this? Nothing has changed, and you can ignore it.</p>
+  `.trim(),
+  };
 }
 
 export class NotificationService {
@@ -184,5 +246,13 @@ export class NotificationService {
 
   sendReminder(data: BookingEmailData): Promise<void> {
     return this.channel.send(renderReminder(data));
+  }
+
+  sendCancelled(...args: Parameters<typeof renderCancelled>): Promise<void> {
+    return this.channel.send(renderCancelled(...args));
+  }
+
+  sendBookingLinks(to: string, bookings: BookingEmailData[]): Promise<void> {
+    return this.channel.send(renderBookingLinks(to, bookings));
   }
 }

@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { NotificationService, type EmailMessage, type NotificationChannel } from '@booking/notifications';
-import { handleConfirmation, handleReminder, handleExpire, type WorkerDeps } from './handlers';
+import {
+  NotificationService,
+  type EmailMessage,
+  type NotificationChannel,
+} from '@booking/notifications';
+import {
+  handleCancelled,
+  handleConfirmation,
+  handleExpire,
+  handleLookup,
+  handleReminder,
+  type WorkerDeps,
+} from './handlers';
 
 interface Row {
   id: string;
@@ -12,7 +23,8 @@ interface Row {
   reminderSentAt: Date | null;
   cancelledAt: Date | null;
   eventType: { title: string; durationMinutes: number };
-  host: { name: string };
+  stripePaymentIntentId: string | null;
+  host: { name: string; email: string; timezone: string };
 }
 
 function makeRow(overrides: Partial<Row> = {}): Row {
@@ -26,7 +38,8 @@ function makeRow(overrides: Partial<Row> = {}): Row {
     reminderSentAt: null,
     cancelledAt: null,
     eventType: { title: 'Intro Call', durationMinutes: 30 },
-    host: { name: 'Demo Host' },
+    stripePaymentIntentId: null,
+    host: { name: 'Demo Host', email: 'host@example.com', timezone: 'UTC' },
     ...overrides,
   };
 }
@@ -38,6 +51,7 @@ function fakeDeps(row: Row | null) {
   const prisma = {
     booking: {
       findUnique: async () => store.row,
+      findMany: async () => (store.row ? [store.row] : []),
       update: async ({ data }: { data: Partial<Row> }) => {
         if (store.row) store.row = { ...store.row, ...data };
         return store.row;
@@ -99,5 +113,35 @@ describe('handleConfirmation', () => {
   it('skips a missing booking', async () => {
     const { deps } = fakeDeps(null);
     expect(await handleConfirmation(deps, 'missing')).toBe('skipped');
+  });
+});
+
+describe('handleCancelled', () => {
+  it('tells the guest and the host, each at their own address', async () => {
+    const { deps, sent } = fakeDeps(makeRow({ status: 'CANCELLED' }));
+    await handleCancelled(deps, 'bk_1', 'guest');
+    await handleCancelled(deps, 'bk_1', 'host');
+    expect(sent.map((m) => m.to)).toEqual(['ana@example.com', 'host@example.com']);
+  });
+
+  it('says nothing about a booking that is still on', async () => {
+    const { deps, sent } = fakeDeps(makeRow());
+    expect(await handleCancelled(deps, 'bk_1', 'guest')).toBe('skipped');
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe('handleLookup', () => {
+  it('writes to the address on the booking, not the one that was typed', async () => {
+    const { deps, sent } = fakeDeps(makeRow());
+    expect(await handleLookup(deps, 'ANA@example.com')).toBe('sent');
+    expect(sent[0]!.to).toBe('ana@example.com');
+    expect(sent[0]!.text).toContain('/booking/bk_1');
+  });
+
+  it('sends nothing to an address without bookings', async () => {
+    const { deps, sent } = fakeDeps(null);
+    expect(await handleLookup(deps, 'nobody@example.com')).toBe('skipped');
+    expect(sent).toHaveLength(0);
   });
 });

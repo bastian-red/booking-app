@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { CancelBooking } from '@/components/cancel-booking';
 import { Nav } from '@/components/nav';
 import { publicApiFetch, ApiError } from '@/lib/api';
 import { formatPrice } from '@/lib/price';
@@ -37,6 +39,9 @@ export default async function BookingStatusPage({
   // reader's: the appointment happens at a fixed instant, and the only useful
   // wall clock is the one the guest agreed to.
   const when = whenIn(booking.startUtc, booking.guestTimezone);
+
+  const cancellable = booking.status !== 'CANCELLED' && Date.parse(booking.startUtc) > Date.now();
+  const price = formatPrice(booking.priceCents, booking.currency);
 
   const status = {
     CONFIRMED: { badge: 'badge-ok', label: 'Confirmed', heading: "You're booked" },
@@ -95,7 +100,7 @@ export default async function BookingStatusPage({
             </div>
             <div className="receipt-row">
               <dt>Price</dt>
-              <dd>{formatPrice(booking.priceCents, booking.currency)}</dd>
+              <dd>{price}</dd>
             </div>
           </dl>
 
@@ -103,6 +108,29 @@ export default async function BookingStatusPage({
             <p className="muted small center" style={{ padding: '0 var(--s-6) var(--s-6)' }}>
               A confirmation email is on its way to {booking.guestEmail}.
             </p>
+          )}
+
+          {cancellable && (
+            <div className="center" style={{ padding: '0 var(--s-6) var(--s-6)' }}>
+              <CancelBooking
+                id={booking.id}
+                confirmed={booking.status === 'CONFIRMED'}
+                refund={booking.paid ? price : null}
+              />
+            </div>
+          )}
+
+          {booking.status === 'CANCELLED' && (
+            <div className="center" style={{ padding: '0 var(--s-6) var(--s-6)' }}>
+              {booking.paid && (
+                <p className="muted small">
+                  Your {price} is on its way back. Your bank may take a few days to show it.
+                </p>
+              )}
+              <Link href={`/book/${booking.eventTypeId}`} className="btn">
+                Book another time
+              </Link>
+            </div>
           )}
         </article>
       </main>

@@ -1,31 +1,21 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { firstBookingLink, HOST_STATE } from './helpers';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import {
+  API_URL,
+  firstBookingLink,
+  GUEST_ZONE,
+  HOST_STATE,
+  openSlots,
+  showDay,
+  type Slot,
+} from './helpers';
 
 /**
  * What the two people this product is for are told: a guest whose time was just taken, and
  * a host reading or changing their own calendar.
  */
-const API_URL = process.env.API_BASE_URL ?? 'http://localhost:4000';
-const GUEST_ZONE = 'Europe/Madrid';
 const HOST_ZONE = 'America/Santiago';
 
 test.use({ storageState: HOST_STATE, timezoneId: GUEST_ZONE });
-
-interface Slot {
-  startUtc: string;
-  startInGuestTz: string;
-}
-
-async function openSlots(request: APIRequestContext, eventTypeId: string): Promise<Slot[]> {
-  const query = new URLSearchParams({
-    from: new Date().toISOString(),
-    to: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-    tz: GUEST_ZONE,
-  });
-  const res = await request.get(`${API_URL}/public/event-types/${eventTypeId}/slots?${query}`);
-  expect(res.ok()).toBe(true);
-  return (await res.json()) as Slot[];
-}
 
 /** Book from outside the page, the way another guest would. */
 async function bookAs(request: APIRequestContext, eventTypeId: string, slot: Slot, name: string) {
@@ -51,20 +41,6 @@ function pickDay(slots: Slot[], browserName: string): Slot[] {
   );
   const day = browserName === 'firefox' ? days.at(-1)! : days[1]!;
   return slots.filter((s) => s.startInGuestTz.startsWith(day));
-}
-
-async function showDay(page: Page, slot: Slot) {
-  const day = slot.startInGuestTz.slice(0, 10);
-  const label = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T00:00:00Z`));
-  const button = page.getByRole('button', { name: new RegExp(`^${label}, \\d+ times? available`) });
-  await expect(page.locator('button.slot').first()).toBeVisible({ timeout: 15_000 });
-  if (!(await button.isVisible())) await page.getByRole('button', { name: 'Next month' }).click();
-  await button.click();
 }
 
 const clock = (slot: Slot) => slot.startInGuestTz.slice(11, 16);

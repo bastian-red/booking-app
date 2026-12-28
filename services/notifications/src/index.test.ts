@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   renderConfirmation,
   renderReminder,
+  renderCancelled,
+  renderBookingLinks,
   NotificationService,
   smtpConfigFromEnv,
   createLogChannel,
@@ -101,5 +103,46 @@ describe('createChannelFromEnv', () => {
     // Building the transport does not open a connection, so this is safe offline.
     const channel = createChannelFromEnv({ SMTP_HOST: 'smtp.example.com', SMTP_PORT: '587' });
     expect(typeof channel.send).toBe('function');
+  });
+});
+
+describe('renderCancelled', () => {
+  const cancelled = {
+    ...data,
+    hostEmail: 'host@example.com',
+    hostTimezone: 'America/Santiago',
+    refunded: false,
+  };
+
+  it('tells each side on their own clock', () => {
+    const guest = renderCancelled(cancelled, 'guest');
+    expect(guest.to).toBe('ana@example.com');
+    expect(guest.text).toContain('23:00 (Asia/Tokyo)');
+    const host = renderCancelled(cancelled, 'host');
+    expect(host.to).toBe('host@example.com');
+    expect(host.text).toContain('11:00 (America/Santiago)');
+    expect(host.text).toContain('Ana (ana@example.com) cancelled');
+  });
+
+  it('mentions money only when some was taken', () => {
+    expect(renderCancelled(cancelled, 'guest').text).not.toContain('payment');
+    expect(renderCancelled({ ...cancelled, refunded: true }, 'guest').text).toContain(
+      'Your payment is being sent back in full',
+    );
+  });
+
+  it('shows a name as text to the host', () => {
+    const msg = renderCancelled({ ...cancelled, guestName: '<b>Win</b>' }, 'host');
+    expect(msg.html).not.toContain('<b>');
+  });
+});
+
+describe('renderBookingLinks', () => {
+  it('lists each booking with its own link', () => {
+    const msg = renderBookingLinks('ana@example.com', [data, { ...data, bookingId: 'bk_2' }]);
+    expect(msg.to).toBe('ana@example.com');
+    expect(msg.subject).toBe('Your 2 coming bookings');
+    expect(msg.text).toContain('https://booking.example.com/booking/bk_1');
+    expect(msg.html).toContain('https://booking.example.com/booking/bk_2');
   });
 });
